@@ -2265,6 +2265,29 @@
             closeTransactionModal();
             await syncSupabaseVault();
             renderAll();
+            showToast(taxAmount > 0
+                ? `NF lançada com ${formatBRL(taxAmount)} (${taxRate}%) de imposto!`
+                : 'Lançamento registrado com sucesso!', 'success');
+        };
+
+        window.deleteTransaction = async function(id) {
+            state.transactions = state.transactions.filter(t => t.id !== id);
+            await syncSupabaseVault();
+            renderAll();
+            showToast('Lançamento removido.', 'info');
+        };
+
+        window.clearAllImportedData = async function() {
+            state.transactions = [];
+            state.pendingImports = [];
+            state.pendingBankInfo = null;
+            state.pendingOpeningBalance = 0;
+            renderPendingImports();
+            await syncSupabaseVault();
+            renderAll();
+            showToast('Lançamentos anteriores limpos! Pode enviar o extrato novamente.', 'success');
+        };
+
         window.openCameraScanner = async function(purpose = 'nf') {
             cameraPurpose = purpose;
             const modal = document.getElementById('camera-modal');
