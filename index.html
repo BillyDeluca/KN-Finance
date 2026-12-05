@@ -292,14 +292,12 @@ async function parsePdfStatement(file){
    }
   }
 
-  // Calibra as posições X exatas das colunas Crédito, Débito e Saldo nesta página
   rawItems.forEach(c=>{
    if(/^Cr[ée]dito/i.test(c.str))colCreditX=c.rx;
    if(/^D[ée]bito/i.test(c.str))colDebitX=c.rx;
    if(/^Saldo/i.test(c.str))colSaldoX=c.rx;
   });
 
-  // Captura o rodapé Total oficial da última página
   const totalLabel=rawItems.find(c=>/^Total$/i.test(c.str));
   if(totalLabel){
    const totNums=rawItems
@@ -313,7 +311,6 @@ async function parsePdfStatement(file){
    }
   }
 
-  // Filtra itens de cabeçalho superior (antes da linha Histórico/Saldo) e rodapé
   const headerItem=rawItems.find(c=>/Cr[ée]dito|D[ée]bito|Saldo/i.test(c.str));
   const minHeaderY=headerItem?headerItem.y-4:99999;
   const maxFooterY=totalLabel?totalLabel.y+4:-99999;
@@ -325,30 +322,24 @@ async function parsePdfStatement(file){
    !/^Folha:/i.test(c.str)
   );
 
-  // Separa as colunas do extrato por coordenada X:
-  // 1) Datas (coluna esquerda)
   const dates=bodyItems
    .filter(c=>/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&c.x<120)
    .sort((a,b)=>b.y-a.y);
 
-  // 2) Textos de Histórico (entre X=90 e o início da coluna Docto/Crédito)
   const descColMaxX=colCreditX?colCreditX-110:330;
   const descItems=bodyItems
    .filter(c=>c.x>=85&&c.x<descColMaxX&&!/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&!/^\d{7}$/.test(c.str))
    .sort((a,b)=>b.y-a.y||a.x-b.x);
 
-  // 3) Valores monetários (Crédito, Débito e Saldo)
   const moneyMinX=colCreditX?colCreditX-85:330;
   const moneyItems=bodyItems
    .filter(c=>c.x>=moneyMinX&&/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str))
    .sort((a,b)=>b.y-a.y||a.x-b.x);
 
-  // Filtra apenas os valores das colunas Crédito e Débito (descarta Saldo)
   let txMoney=[];
   if(colSaldoX){
    txMoney=moneyItems.filter(c=>Math.abs(c.rx-colSaldoX)>22);
   }else{
-   // Agrupa por linha Y e remove o item mais à direita (Saldo)
    const byY=[];
    moneyItems.forEach(m=>{
     const grp=byY.find(g=>Math.abs(g.y-m.y)<=4);
@@ -363,7 +354,6 @@ async function parsePdfStatement(file){
   }
   txMoney.sort((a,b)=>b.y-a.y);
 
-  // Agrupa os blocos de descrição de cada transação de cima para baixo
   const descBlocks=[];
   descItems.forEach(it=>{
    const isNewStart=TX_START_RE.test(it.str);
@@ -372,7 +362,6 @@ async function parsePdfStatement(file){
    }else{
     const prev=descBlocks[descBlocks.length-1];
     const gapY=prev.botY-it.y;
-    // Se começa com palavra-chave de nova transação OU há um espaçamento vertical maior entre linhas, inicia novo bloco
     if(isNewStart||(gapY>14&&prev.parts.length>=1)){
      descBlocks.push({topY:it.y,botY:it.y,parts:[it.str]});
     }else{
@@ -382,17 +371,14 @@ async function parsePdfStatement(file){
    }
   });
 
-  // Associa cada valor monetário (Crédito/Débito) ao bloco de histórico exato e à data ativa
   txMoney.forEach((mc,idx)=>{
    const val=Math.abs(parseMoneyBR(mc.str));
    if(!val)return;
 
-   // Data mais recente acima ou na mesma linha do valor
    for(const dt of dates){
     if(dt.y>=mc.y-6)curDate=dt.str.split('/').reverse().join('-');
    }
 
-   // Encontra o bloco de descrição cujo intervalo vertical [botY, topY] contém mc.y (ou o mais próximo acima)
    let matchedBlock=null;
    if(descBlocks.length===txMoney.length){
     matchedBlock=descBlocks[idx];
@@ -424,7 +410,7 @@ async function parsePdfStatement(file){
   });
  }
 
- // Reconciliação exata com o rodapé Total oficial do extrato (bate centavo por centavo)
+ // Regra oficial do rodapé Total: reconcilia créditos, débitos e saldo anterior inicial sem distorcer entradas/saídas
  if(officialCredit!=null&&officialDebit!=null&&officialFinal!=null){
   const curCred=items.filter(x=>x.v>0).reduce((a,b)=>a+b.v,0);
   const curDeb=items.filter(x=>x.v<0).reduce((a,b)=>a+Math.abs(b.v),0);
@@ -438,7 +424,7 @@ async function parsePdfStatement(file){
   }
   const opening=+(officialFinal-officialCredit+officialDebit).toFixed(2);
   if(Math.abs(opening)>=0.01){
-   items.unshift({d:items[0]?items[0].d:TODAY,desc:'Saldo anterior inicial da conta',v:opening,cat:'Outros',ent:'PF'});
+   items.unshift({d:items[0]?items[0].d:TODAY,desc:'Saldo anterior inicial da conta',v:opening,cat:'Outros',ent:'PF',isOpening:true});
   }
  }
 
@@ -723,9 +709,16 @@ function auth(){
 }
 
 function painel(){
- const t=live(),rec=t.filter(x=>x.v>0),des=t.filter(x=>x.v<0);
- const bruta=rec.reduce((a,x)=>a+x.v,0),imp=t.reduce((a,x)=>a+(x.tax||0),0)+des.filter(x=>x.cat==='Impostos').reduce((a,x)=>a-x.v,0);
- const liq=bruta-rec.reduce((a,x)=>a+(x.tax||0),0),gasto=-des.reduce((a,x)=>a+x.v,0),saldo=bruta-gasto;
+ const t=live();
+ const isOpeningRow=x=>x.isOpening||/^Saldo anterior inicial da conta$/i.test(String(x.desc||'').trim());
+ const openingVal=t.filter(isOpeningRow).reduce((a,x)=>a+x.v,0);
+ const flow=t.filter(x=>!isOpeningRow(x));
+ const rec=flow.filter(x=>x.v>0),des=flow.filter(x=>x.v<0);
+ const bruta=+rec.reduce((a,x)=>a+x.v,0).toFixed(2);
+ const imp=+(flow.reduce((a,x)=>a+(x.tax||0),0)+des.filter(x=>x.cat==='Impostos').reduce((a,x)=>a-x.v,0)).toFixed(2);
+ const liq=+(bruta-rec.reduce((a,x)=>a+(x.tax||0),0)).toFixed(2);
+ const gasto=+(-des.reduce((a,x)=>a+x.v,0)).toFixed(2);
+ const saldo=+(openingVal+bruta-gasto).toFixed(2);
  const by={};des.forEach(x=>by[x.cat]=(by[x.cat]||0)-x.v);
  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=rows[0]?rows[0][1]:1;
  const months=[...new Set(S.tx.map(x=>String(x.d||'').slice(0,7)).filter(Boolean))].sort().reverse();
@@ -736,7 +729,7 @@ function painel(){
  <button class="ic" onclick="set({view:'lanc'})"><span class="tg">Maior Gasto</span><span class="t">${rows[0]?`${E(rows[0][0])}: ${R(rows[0][1])}`:'Nenhum gasto neste filtro'}</span></button>
  <button class="ic" onclick="set({view:'up'})"><span class="tg">Conciliação</span><span class="t">${S.tx.filter(x=>x.dup).length} duplicata(s) anulada(s) automaticamente</span></button>
  <button class="ic" onclick="set({view:'radar'})"><span class="tg">Mercado</span><span class="t">Dólar, Selic e indicadores atualizados</span></button></div>
- <div class="top"><div><h1>Painel Consolidado</h1><span class="mut">${S.tx.filter(x=>!x.dup).length} lançamento(s) ativo(s)</span></div>
+ <div class="top"><div><h1>Painel Consolidado</h1><span class="mut">${flow.length} lançamento(s) ativo(s)${openingVal?` · saldo anterior ${R(openingVal)}`:''}</span></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap">
  <select style="width:auto" onchange="set({month:this.value})"><option value="all">Todos os meses</option>${months.map(m=>`<option value="${m}" ${S.month===m?'selected':''}>${m}</option>`).join('')}</select>
  <select style="width:auto" onchange="set({ent:this.value==='all'||this.value==='PF'?this.value:+this.value})"><option value="all">Consolidado (PF + PJ)</option><option value="PF" ${S.ent==='PF'?'selected':''}>Pessoa física</option>${S.pjs.map(p=>`<option value="${p.id}" ${S.ent===p.id?'selected':''}>${E(p.nome)}</option>`).join('')}</select>
