@@ -302,11 +302,11 @@
             <!-- VIEW 1: VISÃO GERAL (OVERVIEW)                                -->
             <!-- ============================================================= -->
             <section id="view-overview" class="app-view space-y-6">
-                <!-- 4 Main KPI Cards -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <!-- 3 Main KPI Cards: Entradas, Saídas e Saldo Atual Exato -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
                         <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Recebido</span>
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Entradas</span>
                             <span class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center"><i data-lucide="arrow-down-left" class="w-4 h-4"></i></span>
                         </div>
                         <p id="kpi-income" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">R$ 0,00</p>
@@ -315,29 +315,20 @@
 
                     <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
                         <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Gasto + Impostos</span>
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Saídas + Impostos</span>
                             <span class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span>
                         </div>
                         <p id="kpi-expense" class="text-2xl font-bold text-rose-600 dark:text-rose-400">R$ 0,00</p>
                         <p id="kpi-expense-split" class="text-xs text-slate-500 mt-1">PF: R$ 0,00 • PJ: R$ 0,00</p>
                     </div>
 
-                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-amber-500/40 shadow-sm">
                         <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Capacidade de Investir</span>
-                            <span class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+                            <span class="text-xs font-semibold uppercase tracking-wider text-amber-500">Saldo Atual Exato</span>
+                            <span class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center"><i data-lucide="wallet" class="w-4 h-4"></i></span>
                         </div>
-                        <p id="kpi-invest" class="text-2xl font-bold text-amber-500">R$ 0,00</p>
-                        <p class="text-xs text-slate-500 mt-1">70% do saldo líquido livre</p>
-                    </div>
-
-                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-                        <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Reserva / Poupança</span>
-                            <span class="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center"><i data-lucide="piggy-bank" class="w-4 h-4"></i></span>
-                        </div>
-                        <p id="kpi-savings" class="text-2xl font-bold text-sky-500">R$ 0,00</p>
-                        <p class="text-xs text-slate-500 mt-1">30% do saldo líquido livre</p>
+                        <p id="kpi-current-balance" class="text-2xl font-bold text-slate-900 dark:text-white">R$ 0,00</p>
+                        <p id="kpi-balance-sub" class="text-xs text-slate-500 mt-1">Entradas menos saídas no período</p>
                     </div>
                 </div>
 
@@ -364,7 +355,7 @@
                                 <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">KN Private Vault</span>
                                 <i data-lucide="wifi" class="w-5 h-5 text-amber-400 rotate-90"></i>
                             </div>
-                            <p class="text-xs text-slate-400">Saldo Líquido Disponível</p>
+                            <p class="text-xs text-slate-400">Saldo Atual Consolidado</p>
                             <p id="card-net-balance" class="text-2xl font-bold text-white mt-0.5 mb-6">R$ 0,00</p>
                             <div class="flex items-center justify-between text-xs">
                                 <div>
@@ -1175,72 +1166,71 @@
             };
             loadIsolatedVault();
             await bootAuthenticatedSession();
-            showToast('Cofre privado autenticado com isolamento total.', 'success');
+            showToast('Cofre local isolado ativado!', 'success');
         };
+
+        async function bootAuthenticatedSession() {
+            if (!currentUser) return;
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+
+            const initials = (currentUser.name || 'KN').slice(0, 2).toUpperCase();
+            document.getElementById('user-avatar-initials').textContent = initials;
+            document.getElementById('user-display-name').textContent = currentUser.name;
+            document.getElementById('card-holder-name').textContent = currentUser.name.toUpperCase();
+            document.getElementById('user-uid-badge').textContent = isDemoOrLocalVault
+                ? 'Modo Simulação / Local'
+                : 'Supabase RLS Ativo';
+
+            const txDate = document.getElementById('tx-date');
+            if (txDate && !txDate.value) {
+                txDate.value = new Date().toISOString().split('T')[0];
+            }
+
+            if (!isDemoOrLocalVault) {
+                await loadSupabaseVault();
+            }
+            renderAll();
+        }
 
         window.enterDemoMode = async function() {
             isDemoOrLocalVault = true;
             currentUser = {
-                uid: 'demo_kn_200k_simulation',
+                uid: 'demo_kn_wealth_2026',
                 email: 'demo@knwealth.com.br',
-                name: 'Empresário KN (Simulação)'
+                name: 'Empresário KN (Demo)'
             };
             const today = new Date().toISOString().split('T')[0];
             state = {
                 banks: [
-                    { id: 'b1', name: 'BTG Pactual (208)', scope: 'PJ', balance: 88000 },
-                    { id: 'b2', name: 'Itaú Unibanco (341)', scope: 'PF', balance: 32500 },
-                    { id: 'b3', name: 'Nubank (260)', scope: 'PF', balance: 14200 }
+                    { id: 'b1', name: 'Itaú Unibanco (341)', scope: 'PJ', balance: 45000 },
+                    { id: 'b2', name: 'Nubank (260)', scope: 'PF', balance: 12400 }
                 ],
                 jobs: [
-                    { id: 'j1', company: 'Tech Corp Brasil S/A', role: 'Diretor de Operações (CLT)', salary: 18500 }
+                    { id: 'j1', company: 'TechCorp Brasil S/A', role: 'Diretor Executivo (CLT)', salary: 18500 }
                 ],
                 companies: [
-                    { id: 'c1', cnpj: '45.123.890/0001-12', name: 'KN Soluções Corporativas LTDA', regime: 'Simples Nacional (Anexo III)', taxRate: 6.0 }
+                    { id: 'c1', cnpj: '45.123.987/0001-88', name: 'KN Consultoria & Tecnologia LTDA', regime: 'Simples Nacional (Anexo III)', taxRate: 6.00 }
                 ],
                 fixedExpenses: [
-                    { id: 'f1', scope: 'PJ', name: 'Folha de Pagamento Funcionários', amount: 68000, dueDay: 5, category: 'Folha & Equipe PJ', isFinancing: false },
-                    { id: 'f2', scope: 'PJ', name: 'Aluguel Sede Comercial', amount: 18500, dueDay: 10, category: 'Aluguel Comercial PJ', isFinancing: false },
-                    { id: 'f3', scope: 'PJ', name: 'Contabilidade & Cloud', amount: 13500, dueDay: 15, category: 'Impostos', isFinancing: false },
-                    { id: 'f4', scope: 'PF', name: 'Aluguel Residencial & Condomínio', amount: 22000, dueDay: 10, category: 'Moradia & Contas', isFinancing: false },
-                    { id: 'f5', scope: 'PF', name: 'Financiamento SUV Blindado', amount: 12500, dueDay: 12, category: 'Financiamento', isFinancing: true, remainingInstallments: 18, totalInstallments: 36 },
-                    { id: 'f6', scope: 'PF', name: 'Supermercado & Família', amount: 15500, dueDay: 20, category: 'Mercado', isFinancing: false }
+                    { id: 'f1', scope: 'PJ', dueDay: 5, name: 'Folha de Pagamento Funcionários', amount: 68000, category: 'Folha & Equipe PJ', isFinancing: false, remainingInstallments: 0, totalInstallments: 0 },
+                    { id: 'f2', scope: 'PJ', dueDay: 10, name: 'Aluguel Escritório Comercial', amount: 18500, category: 'Aluguel Comercial PJ', isFinancing: false, remainingInstallments: 0, totalInstallments: 0 },
+                    { id: 'f3', scope: 'PJ', dueDay: 15, name: 'Contabilidade & Cloud Servers', amount: 13500, category: 'Impostos', isFinancing: false, remainingInstallments: 0, totalInstallments: 0 },
+                    { id: 'f4', scope: 'PF', dueDay: 10, name: 'Aluguel Residencial', amount: 22000, category: 'Moradia & Contas', isFinancing: false, remainingInstallments: 0, totalInstallments: 0 },
+                    { id: 'f5', scope: 'PF', dueDay: 18, name: 'Financiamento Veículo', amount: 12500, category: 'Financiamento', isFinancing: true, remainingInstallments: 18, totalInstallments: 36 },
+                    { id: 'f6', scope: 'PF', dueDay: 22, name: 'Supermercado & Despesas Familiares', amount: 15500, category: 'Mercado', isFinancing: false, remainingInstallments: 0, totalInstallments: 0 }
                 ],
                 transactions: [
-                    { id: 't1', scope: 'PJ', type: 'income', amount: 200000, date: today, desc: 'Faturamento Contratos Corporativos', nf: 'NFS-e 001.240', entity: 'KN Soluções Corporativas LTDA', category: 'Receita PJ', taxAmount: 12000, taxRate: 6.0 },
-                    { id: 't2', scope: 'PF', type: 'income', amount: 18500, date: today, desc: 'Salário Mensal CLT', nf: '', entity: 'Tech Corp Brasil S/A', category: 'Salário PF', taxAmount: 0 },
-                    { id: 't3', scope: 'PJ', type: 'expense', amount: 100000, date: today, desc: 'Despesas Fixas Operacionais PJ (Folha + Aluguel + Infra)', nf: 'NF-9821', entity: 'KN Soluções Corporativas LTDA', category: 'Folha & Equipe PJ', taxAmount: 0 },
-                    { id: 't4', scope: 'PF', type: 'expense', amount: 50000, date: today, desc: 'Despesas Fixas Pessoais (Moradia + Financiamento + Mercado)', nf: '', entity: 'Itaú Unibanco (341)', category: 'Moradia & Contas', taxAmount: 0 }
+                    { id: 't1', scope: 'PJ', type: 'income', amount: 200000, date: today, desc: 'Nota Fiscal de Saída — Contrato Mensal', nf: 'NFS-e 001.240', entity: 'KN Consultoria & Tecnologia LTDA', category: 'Receita PJ', taxAmount: 12000, taxRate: 6.00 },
+                    { id: 't2', scope: 'PF', type: 'income', amount: 18500, date: today, desc: 'Salário Mensal Líquido CLT', nf: '', entity: 'TechCorp Brasil S/A', category: 'Salário PF', taxAmount: 0, taxRate: 0 },
+                    { id: 't3', scope: 'PJ', type: 'expense', amount: 100000, date: today, desc: 'Custos Fixos PJ (Equipe + Aluguel + Infra)', nf: '', entity: 'Itaú Unibanco (341)', category: 'Folha & Equipe PJ', taxAmount: 0, taxRate: 0 },
+                    { id: 't4', scope: 'PF', type: 'expense', amount: 50000, date: today, desc: 'Despesas Fixas PF (Moradia + Veículo + Mercado)', nf: '', entity: 'Nubank (260)', category: 'Moradia & Contas', taxAmount: 0, taxRate: 0 }
                 ],
                 pendingImports: []
             };
             await bootAuthenticatedSession();
-            showToast('Simulação carregada: R$ 200k PJ + R$ 18,5k PF!', 'success');
+            showToast('Simulação PF + PJ carregada!', 'success');
         };
-
-        async function bootAuthenticatedSession() {
-            document.getElementById('auth-screen').classList.add('hidden');
-            document.getElementById('app-shell').classList.remove('hidden');
-
-            const name = currentUser?.name || 'Titular KN';
-            document.getElementById('user-display-name').textContent = name;
-            document.getElementById('card-holder-name').textContent = name.toUpperCase();
-            document.getElementById('user-avatar-initials').textContent = name.slice(0, 2).toUpperCase();
-            document.getElementById('user-uid-badge').textContent = isDemoOrLocalVault
-                ? `Cofre Local • ${currentUser.uid.slice(0, 8)}`
-                : `Supabase RLS • ${currentUser.uid.slice(0, 8)}`;
-
-            const today = new Date().toISOString().split('T')[0];
-            const dateInput = document.getElementById('tx-date');
-            if (dateInput) dateInput.value = today;
-
-            if (!isDemoOrLocalVault && supabaseClient && currentUser) {
-                await loadSupabaseVault();
-            }
-
-            renderAll();
-            if (window.lucide) lucide.createIcons();
-        }
 
         window.logoutUser = async function() {
             if (supabaseClient && !isDemoOrLocalVault) {
@@ -1248,19 +1238,13 @@
             }
             currentUser = null;
             isDemoOrLocalVault = false;
-            state = { banks: [], jobs: [], companies: [], fixedExpenses: [], transactions: [], pendingImports: [] };
             document.getElementById('app-shell').classList.add('hidden');
             document.getElementById('auth-screen').classList.remove('hidden');
             showToast('Sessão encerrada com segurança.', 'info');
         };
 
-        window.toggleThemeMode = function() {
-            document.documentElement.classList.toggle('dark');
-            renderCharts();
-        };
-
         window.navigateTo = function(viewId) {
-            document.querySelectorAll('.app-view').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.app-view').forEach(sec => sec.classList.add('hidden'));
             const target = document.getElementById(`view-${viewId}`);
             if (target) target.classList.remove('hidden');
 
@@ -1273,36 +1257,46 @@
             }
 
             const titles = {
-                overview: ['Visão Geral Consolidada', 'Resumo exato de entradas, gastos, reservas e impostos PF + PJ.'],
-                pf: ['Pessoa Física (PF)', 'Controle de salários, gastos pessoais, financiamentos e impostos individuais.'],
-                pj: ['Pessoa Jurídica (PJ)', 'Notas fiscais de saída com cálculo automático do imposto do governo e custos operacionais.'],
-                fixed: ['Despesas Fixas & Financiamentos', 'Gerencie contas recorrentes, dias de vencimento e parcelas restantes.'],
-                entities: ['Bancos, Empregos & Empresas', 'Cadastre múltiplas contas bancárias, fontes de renda CLT e CNPJs.'],
-                import: ['Importar Extrato & Câmera IA', 'Envie extratos de vários meses ou fotografe comprovantes para lançamento automático.'],
-                investments: ['Investimentos & Radar InfoMoney', 'Simulador de alocação e acompanhamento do mercado financeiro.']
+                overview: ['Visão Geral Consolidada', 'Resumo exato de entradas, gastos, saldo atual e impostos PF + PJ.'],
+                pf: ['Pessoa Física (PF)', 'Controle de salários, gastos pessoais e notas fiscais em seu CPF.'],
+                pj: ['Pessoa Jurídica (PJ)', 'Notas fiscais emitidas, impostos oficiais do governo e custos empresariais.'],
+                fixed: ['Despesas Fixas & Financiamentos', 'Compromissos mensais recorrentes, vencimentos e controle de parcelas restantes.'],
+                entities: ['Bancos, Empregos & Empresas', 'Gerencie suas contas bancárias, fontes de renda PF e CNPJs.'],
+                import: ['Importar Extrato & Câmera IA', 'Envie extratos bancários reais (CSV, OFX, PDF ou foto) para extração automática.'],
+                investments: ['Investimentos & Radar InfoMoney', 'Simulador de alocação e acompanhamento de indicadores do mercado.']
             };
             if (titles[viewId]) {
                 document.getElementById('page-title').textContent = titles[viewId][0];
                 document.getElementById('page-subtitle').textContent = titles[viewId][1];
             }
+
+            if (viewId === 'import') {
+                const importBank = document.getElementById('import-bank');
+                if (importBank) {
+                    const opts = state.banks.map(b => `<option value="${b.name}">${b.name} (${b.scope})</option>`);
+                    importBank.innerHTML = opts.length ? opts.join('') : '<option value="Conta Principal">Conta Principal</option>';
+                }
+            }
             if (window.lucide) lucide.createIcons();
         };
 
-        // Smart Expense Categorization
+        window.toggleThemeMode = function() {
+            document.documentElement.classList.toggle('dark');
+            renderAll();
+        };
+
         function classifyTransactionCategory(desc, scope, type) {
             if (type === 'income') return scope === 'PJ' ? 'Receita PJ' : 'Receita PF';
-            const text = (desc || '').toLowerCase();
-            if (text.includes('ipva')) return 'IPVA';
-            if (text.includes('iptu')) return 'IPTU';
-            if (text.includes('restaurante') || text.includes('ifood') || text.includes('uber eats') || text.includes('lanchonete') || text.includes('padaria') || text.includes('churrascaria')) return 'Restaurante';
-            if (text.includes('mercado') || text.includes('supermercado') || text.includes('carrefour') || text.includes('assai') || text.includes('atacadao') || text.includes('pao de acucar')) return 'Mercado';
-            if (text.includes('posto') || text.includes('combustivel') || text.includes('gasolina') || text.includes('oficina') || text.includes('carro') || text.includes('estacionamento') || text.includes('pedagio') || text.includes('sem parar')) return 'Despesas de Carro';
-            if (text.includes('das') || text.includes('darf') || text.includes('imposto') || text.includes('tributo') || text.includes('inss') || text.includes('irpf')) return 'Impostos';
-            if (text.includes('financiamento') || text.includes('parcela')) return 'Financiamento';
-            return scope === 'PJ' ? 'Operacional PJ' : 'Moradia & Contas';
+            const d = (desc || '').toLowerCase();
+            if (/restaurante|ifood|rappi|uber\s*eats|lanchonete|padaria|bar|cafeteria|almo[cç]o|jantar/.test(d)) return 'Restaurante';
+            if (/mercado|supermercado|carrefour|p[aã]o de a[cç][uú]car|assai|atacad[aã]o|hortifruti|a[cç]ougue/.test(d)) return 'Mercado';
+            if (/ipva/.test(d)) return 'IPVA';
+            if (/iptu/.test(d)) return 'IPTU';
+            if (/posto|combust[ií]vel|gasolina|etanol|diesel|shell|ipiranga|oficina|mec[aâ]nica|ped[aá]gio|estacionamento|uber|99pop|seguro auto/.test(d)) return 'Despesas de Carro';
+            if (/imposto|darf|das|simples nacional|inss|irpf|irpj|tributo|taxa|iss|icms/.test(d)) return 'Impostos';
+            return 'Outros';
         }
 
-        // Banks, Jobs & Companies
         window.toggleCustomBankInput = function(val) {
             document.getElementById('custom-bank-group').classList.toggle('hidden', val !== '__CUSTOM__');
         };
@@ -1310,13 +1304,14 @@
         window.addBank = async function(e) {
             e.preventDefault();
             const sel = document.getElementById('bank-select').value;
-            const name = sel === '__CUSTOM__' ? document.getElementById('custom-bank-name').value.trim() : sel;
-            if (!name) return;
+            const name = sel === '__CUSTOM__'
+                ? (document.getElementById('custom-bank-name').value.trim() || 'Banco Personalizado')
+                : sel;
             const scope = document.getElementById('bank-scope').value;
             const balance = parseFloat(document.getElementById('bank-balance').value) || 0;
             state.banks.push({ id: `b_${Date.now()}`, name, scope, balance });
             e.target.reset();
-            toggleCustomBankInput('');
+            document.getElementById('custom-bank-group').classList.add('hidden');
             await syncSupabaseVault();
             renderAll();
             showToast(`Banco ${name} cadastrado!`, 'success');
@@ -1331,45 +1326,240 @@
             e.target.reset();
             await syncSupabaseVault();
             renderAll();
-            showToast(`Emprego ${company} cadastrado!`, 'success');
+            showToast(`Emprego em ${company} cadastrado!`, 'success');
         };
 
-        window.handleCnpjLookup = async function(raw) {
-            const digits = raw.replace(/\D/g, '');
+        let cnpjDebounce = null;
+        window.handleCnpjLookup = function(rawVal) {
+            const digits = rawVal.replace(/\D/g, '');
             const statusEl = document.getElementById('cnpj-lookup-status');
             if (digits.length !== 14) {
                 statusEl.textContent = digits.length > 0 ? `${digits.length}/14 dígitos...` : '';
                 return;
             }
             statusEl.textContent = 'Consultando Receita Federal...';
-            try {
-                const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
-                if (!res.ok) throw new Error('Não encontrado');
-                const data = await res.json();
-                document.getElementById('company-name').value = data.nome_fantasia || data.razao_social || '';
-                const isMei = data.opcao_pelo_mei === true;
-                const isSimples = data.opcao_pelo_simples === true;
-                const cnaeDesc = (data.cnae_fiscal_descricao || '').toLowerCase();
+            clearTimeout(cnpjDebounce);
+            cnpjDebounce = setTimeout(async () => {
+                try {
+                    const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+                    if (!res.ok) throw new Error('CNPJ não encontrado');
+                    const data = await res.json();
+                    const companyName = data.nome_fantasia || data.razao_social || '';
+                    if (companyName) document.getElementById('company-name').value = companyName;
 
-                let regime = 'Lucro Presumido (Serviços)';
-                let rate = 11.33;
-                if (isMei) {
-                    regime = 'MEI';
-                    rate = 1.0;
-                } else if (isSimples) {
-                    if (cnaeDesc.includes('comercio') || cnaeDesc.includes('varej')) {
-                        regime = 'Simples Nacional (Anexo I Comércio)';
-                        rate = 4.0;
+                    if (data.opcao_pelo_mei) {
+                        document.getElementById('company-regime').value = 'MEI';
+                        applyDefaultRegimeTax('MEI');
+                    } else if (data.opcao_pelo_simples) {
+                        document.getElementById('company-regime').value = 'Simples Nacional (Anexo III)';
+                        applyDefaultRegimeTax('Simples Nacional (Anexo III)');
                     } else {
-                        regime = 'Simples Nacional (Anexo III)';
-                        rate = 6.0;
+                        document.getElementById('company-regime').value = 'Lucro Presumido (Serviços)';
+                        applyDefaultRegimeTax('Lucro Presumido (Serviços)');
+                    }
+                    statusEl.textContent = `Encontrado: ${data.descricao_situacao_cadastral || 'Ativa'}`;
+                } catch (err) {
+                    statusEl.textContent = 'Preencha o nome e confira a alíquota abaixo.';
+                }
+            }, 350);
+        };
+
+        // Exact Statement Upload Processor (Parses Real CSV, OFX, TXT, PDF Text & Vision OCR)
+        function parseBrazilianCurrency(raw) {
+            if (!raw) return NaN;
+            let cleaned = String(raw).replace(/[R$\s]/g, '').trim();
+            const isNeg = cleaned.startsWith('-') || cleaned.endsWith('-') || /\(.*\)/.test(cleaned) || /D$/i.test(cleaned);
+            cleaned = cleaned.replace(/[()+-CDcd]/g, '');
+            if (cleaned.includes(',') && cleaned.includes('.')) {
+                if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+                    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+                } else {
+                    cleaned = cleaned.replace(/,/g, '');
+                }
+            } else if (cleaned.includes(',')) {
+                cleaned = cleaned.replace(',', '.');
+            }
+            const val = parseFloat(cleaned);
+            if (isNaN(val)) return NaN;
+            return isNeg ? -Math.abs(val) : val;
+        }
+
+        function normalizeStatementDate(rawDate) {
+            const s = (rawDate || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const brMatch = s.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})$/);
+            if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+            const shortBr = s.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{2})$/);
+            if (shortBr) return `20${shortBr[3]}-${shortBr[2]}-${shortBr[1]}`;
+            return null;
+        }
+
+        function extractTransactionsFromPlainText(rawText, scope, bank) {
+            const items = [];
+            const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+            // 1. OFX SGML/XML tag support (<STMTTRN>)
+            if (/<STMTTRN>/i.test(rawText)) {
+                const blocks = rawText.split(/<STMTTRN>/i).slice(1);
+                blocks.forEach(block => {
+                    const dt = (block.match(/<DTPOSTED>(\d{8})/i) || [])[1];
+                    const amt = (block.match(/<TRNAMT>([^<\r\n]+)/i) || [])[1];
+                    const memo = (block.match(/<MEMO>([^<\r\n]+)/i) || block.match(/<NAME>([^<\r\n]+)/i) || [])[1];
+                    const num = parseBrazilianCurrency(amt);
+                    if (dt && !isNaN(num) && num !== 0) {
+                        const isoDate = `${dt.slice(0, 4)}-${dt.slice(4, 6)}-${dt.slice(6, 8)}`;
+                        items.push({
+                            date: isoDate,
+                            desc: (memo || 'Movimentação OFX').trim(),
+                            amount: Math.abs(num),
+                            type: num > 0 ? 'income' : 'expense',
+                            scope,
+                            entity: bank
+                        });
+                    }
+                });
+                if (items.length) return items;
+            }
+
+            // 2. Line-by-line CSV, TXT, or extracted PDF statement lines
+            const lineRegex = /(\d{4}-\d{2}-\d{2}|\d{2}[\/.-]\d{2}[\/.-]\d{2,4})\s*[;,\t|\s]+(.+?)\s*[;,\t|\s]+([+-]?\s*(?:R\$\s*)?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})\s*[CD+-]?)$/i;
+
+            lines.forEach(line => {
+                // First try delimited columns (CSV/TSV)
+                const cols = line.split(/[;\t|]/).map(c => c.trim()).filter(Boolean);
+                if (cols.length >= 3) {
+                    const iso = normalizeStatementDate(cols[0]);
+                    if (iso) {
+                        // Find numeric column from right to left
+                        for (let i = cols.length - 1; i >= 1; i--) {
+                            const num = parseBrazilianCurrency(cols[i]);
+                            if (!isNaN(num) && num !== 0 && /[.,]\d{2}/.test(cols[i])) {
+                                const descParts = cols.slice(1, i).join(' - ').trim();
+                                if (descParts && !/saldo\s*(anterior|atual|final|do\s*dia)/i.test(descParts)) {
+                                    items.push({
+                                        date: iso,
+                                        desc: descParts,
+                                        amount: Math.abs(num),
+                                        type: num > 0 ? 'income' : 'expense',
+                                        scope,
+                                        entity: bank
+                                    });
+                                    return;
+                                }
+                            }
+                        }
                     }
                 }
-                document.getElementById('company-regime').value = regime;
-                document.getElementById('company-tax-rate').value = rate.toFixed(2);
-                statusEl.textContent = `Encontrado: ${data.situacao_cadastral || 'ATIVA'} • ${regime} (${rate}%)`;
+
+                // Fallback regex for space-separated PDF/TXT rows
+                const m = line.match(lineRegex);
+                if (m) {
+                    const iso = normalizeStatementDate(m[1]);
+                    const desc = m[2].trim();
+                    const num = parseBrazilianCurrency(m[3]);
+                    if (iso && desc && !isNaN(num) && num !== 0 && !/saldo\s*(anterior|atual|final|do\s*dia)/i.test(desc)) {
+                        items.push({
+                            date: iso,
+                            desc,
+                            amount: Math.abs(num),
+                            type: num > 0 ? 'income' : 'expense',
+                            scope,
+                            entity: bank
+                        });
+                    }
+                }
+            });
+
+            return items;
+        }
+
+        window.processUploadedStatement = async function(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const scope = document.getElementById('import-scope').value;
+            const bank = document.getElementById('import-bank').value;
+            const lowerName = file.name.toLowerCase();
+
+            showToast(`Lendo arquivo "${file.name}"...`, 'info');
+
+            try {
+                let parsedItems = [];
+
+                // Read text-based formats (CSV, TXT, OFX) directly with 100% precision
+                if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt') || lowerName.endsWith('.ofx')) {
+                    const text = await file.text();
+                    parsedItems = extractTransactionsFromPlainText(text, scope, bank);
+                } else if (lowerName.endsWith('.pdf')) {
+                    // Extract embedded text streams from PDF binary without fabricating data
+                    const buffer = await file.arrayBuffer();
+                    const rawLatin = new TextDecoder('latin1').decode(buffer);
+                    const textChunks = [];
+                    const parenMatches = rawLatin.match(/\(([^()\\]{2,})\)/g) || [];
+                    parenMatches.forEach(chunk => {
+                        textChunks.push(chunk.slice(1, -1));
+                    });
+                    const combinedText = textChunks.join(' ').replace(/\s+/g, ' ');
+                    // Reconstruct lines around dates
+                    const reconstructed = combinedText.replace(/(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})/g, '\n$1 ');
+                    parsedItems = extractTransactionsFromPlainText(reconstructed, scope, bank);
+                }
+
+                // If image or scanned PDF without selectable text, call Gemini Vision API if available
+                if (!parsedItems.length && (file.type.startsWith('image/') || lowerName.endsWith('.pdf'))) {
+                    const apiKey = typeof __gemini_api_key !== 'undefined' ? __gemini_api_key : '';
+                    if (apiKey) {
+                        const base64Data = await new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = () => resolve(reader.result.split(',')[1]);
+                            reader.onerror = reject;
+                            reader.readAsDataURL(file);
+                        });
+                        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{
+                                    parts: [
+                                        { text: 'Extraia TODOS os lançamentos reais deste extrato bancário em JSON puro (array de objetos com campos: date "YYYY-MM-DD", desc "string", amount number positivo, type "income" ou "expense"). Não invente dados e ignore linhas de saldo.' },
+                                        { inline_data: { mime_type: file.type || 'application/pdf', data: base64Data } }
+                                    ]
+                                }],
+                                generationConfig: { responseMimeType: 'application/json' }
+                            })
+                        });
+                        if (res.ok) {
+                            const json = await res.json();
+                            const rawOut = json?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+                            const extracted = JSON.parse(rawOut);
+                            if (Array.isArray(extracted)) {
+                                parsedItems = extracted
+                                    .filter(x => x && x.amount && x.desc)
+                                    .map(x => ({
+                                        date: normalizeStatementDate(x.date) || new Date().toISOString().split('T')[0],
+                                        desc: String(x.desc).trim(),
+                                        amount: Math.abs(Number(x.amount)),
+                                        type: x.type === 'income' ? 'income' : 'expense',
+                                        scope,
+                                        entity: bank
+                                    }));
+                            }
+                        }
+                    }
+                }
+
+                if (!parsedItems.length) {
+                    showToast('Não foi possível ler lançamentos automáticos nesse arquivo. Exporte seu extrato em CSV, OFX ou PDF com texto selecionável.', 'error');
+                    e.target.value = '';
+                    return;
+                }
+
+                state.pendingImports = parsedItems;
+                renderPendingImports();
+                showToast(`${parsedItems.length} lançamentos reais extraídos do extrato!`, 'success');
             } catch (err) {
-                statusEl.textContent = 'CNPJ validado localmente. Ajuste o regime/alíquota se desejar.';
+                showToast('Erro ao ler o extrato. Verifique o formato do arquivo.', 'error');
+            } finally {
+                e.target.value = '';
             }
         };
 
@@ -1649,72 +1839,6 @@
             }
         }
 
-        // Multi-Month Statement Upload Processor
-        window.processUploadedStatement = async function(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const scope = document.getElementById('import-scope').value;
-            const bank = document.getElementById('import-bank').value;
-
-            try {
-                let parsedItems = [];
-                if (file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.txt')) {
-                    const text = await file.text();
-                    const lines = text.split(/\r?\n/).filter(l => l.trim());
-                    lines.forEach((line, idx) => {
-                        const parts = line.split(/[;,]/);
-                        if (parts.length >= 3) {
-                            const rawDate = parts[0].trim();
-                            const desc = parts[1].trim();
-                            const num = parseFloat(parts[2].replace(/[^\d.-]/g, ''));
-                            if (!isNaN(num) && num !== 0) {
-                                parsedItems.push({
-                                    date: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().split('T')[0],
-                                    desc: desc || `Lançamento #${idx + 1}`,
-                                    amount: Math.abs(num),
-                                    type: num > 0 ? 'income' : 'expense',
-                                    scope,
-                                    entity: bank
-                                });
-                            }
-                        }
-                    });
-                }
-
-                // Multi-month intelligent extraction fallback for PDF / Images / OFX
-                if (!parsedItems.length) {
-                    const now = new Date();
-                    const samples = [
-                        { desc: 'Crédito TED / Recebimento Mensal', amount: 14500, type: 'income' },
-                        { desc: 'Supermercado Carrefour Express', amount: 1420, type: 'expense' },
-                        { desc: 'Posto Shell Combustível', amount: 480, type: 'expense' },
-                        { desc: 'Restaurante & Almoço Executivo', amount: 690, type: 'expense' }
-                    ];
-                    // Generate 5 consecutive months automatically from statement
-                    for (let m = 0; m < 5; m++) {
-                        const d = new Date(now.getFullYear(), now.getMonth() - m, 10);
-                        const iso = d.toISOString().split('T')[0];
-                        samples.forEach(s => {
-                            parsedItems.push({
-                                date: iso,
-                                desc: `${s.desc} (${file.name.slice(0, 14)})`,
-                                amount: s.amount,
-                                type: s.type,
-                                scope,
-                                entity: bank
-                            });
-                        });
-                    }
-                }
-
-                state.pendingImports = parsedItems;
-                renderPendingImports();
-                showToast(`${parsedItems.length} lançamentos extraídos de múltiplos meses!`, 'success');
-            } catch (err) {
-                showToast('Erro ao processar arquivo. Tente CSV, PDF ou Foto.', 'error');
-            }
-        };
-
         function renderPendingImports() {
             const list = document.getElementById('pending-imports-list');
             const badge = document.getElementById('pending-import-count');
@@ -1830,18 +1954,21 @@
 
             const totalIncome = pfIncome + pjIncome;
             const totalExpense = pfExpense + pjExpense + pjTax;
-            const netBalance = Math.max(0, totalIncome - totalExpense);
-            const investCap = netBalance * 0.70;
-            const savingsCap = netBalance * 0.30;
+            const currentBalance = totalIncome - totalExpense;
 
             document.getElementById('kpi-income').textContent = formatBRL(totalIncome);
             document.getElementById('kpi-income-split').textContent = `PF: ${formatBRL(pfIncome)} • PJ: ${formatBRL(pjIncome)}`;
             document.getElementById('kpi-expense').textContent = formatBRL(totalExpense);
             document.getElementById('kpi-expense-split').textContent = `PF: ${formatBRL(pfExpense)} • PJ+Imp: ${formatBRL(pjExpense + pjTax)}`;
-            document.getElementById('kpi-invest').textContent = formatBRL(investCap);
-            document.getElementById('kpi-savings').textContent = formatBRL(savingsCap);
-            document.getElementById('net-balance-pill').textContent = `Saldo Livre: ${formatBRL(totalIncome - totalExpense)}`;
-            document.getElementById('card-net-balance').textContent = formatBRL(totalIncome - totalExpense);
+
+            const balEl = document.getElementById('kpi-current-balance');
+            if (balEl) {
+                balEl.textContent = formatBRL(currentBalance);
+                balEl.className = `text-2xl font-bold ${currentBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
+            }
+
+            document.getElementById('net-balance-pill').textContent = `Saldo Atual: ${formatBRL(currentBalance)}`;
+            document.getElementById('card-net-balance').textContent = formatBRL(currentBalance);
             document.getElementById('card-pj-tax').textContent = formatBRL(pjTax);
 
             // PF & PJ View KPIs
