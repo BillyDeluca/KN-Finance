@@ -769,6 +769,10 @@
                         <button onclick="openCameraScanner('statement')" class="w-full py-3.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white border border-sky-500/30 font-semibold text-sm flex items-center justify-center gap-2 transition">
                             <i data-lucide="camera" class="w-4 h-4 text-amber-400"></i> Abrir Câmera e Fotografar Agora
                         </button>
+
+                        <button onclick="clearAllImportedData()" class="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 font-semibold text-xs flex items-center justify-center gap-2 transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpar Lançamentos Antigos Antes de Reimportar
+                        </button>
                     </div>
 
                     <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
@@ -991,19 +995,36 @@
 
         document.documentElement.classList.add('dark');
 
-        // Restore existing Supabase session automatically on page load
-        if (supabaseClient) {
-            supabaseClient.auth.getSession().then(({ data: { session } }) => {
-                if (session && session.user && !isDemoOrLocalVault) {
-                    currentUser = {
-                        uid: session.user.id,
-                        email: session.user.email || 'usuario@knwealth.com',
-                        name: session.user.user_metadata?.full_name || (session.user.email ? session.user.email.split('@')[0] : 'Titular KN')
-                    };
-                    bootAuthenticatedSession();
+        // Restore active local/demo session if present, or restore existing Supabase session
+        (function initSessionOnBoot() {
+            try {
+                const savedSessionRaw = localStorage.getItem('kn_active_session');
+                if (savedSessionRaw) {
+                    const savedSession = JSON.parse(savedSessionRaw);
+                    if (savedSession && savedSession.uid) {
+                        currentUser = savedSession;
+                        isDemoOrLocalVault = Boolean(savedSession.isDemoOrLocalVault);
+                        loadIsolatedVault();
+                        bootAuthenticatedSession();
+                        return;
+                    }
                 }
-            }).catch(() => {});
-        }
+            } catch (e) {}
+
+            if (supabaseClient) {
+                supabaseClient.auth.getSession().then(({ data: { session } }) => {
+                    if (session && session.user && !isDemoOrLocalVault) {
+                        currentUser = {
+                            uid: session.user.id,
+                            email: session.user.email || 'usuario@knwealth.com',
+                            name: session.user.user_metadata?.full_name || (session.user.email ? session.user.email.split('@')[0] : 'Titular KN')
+                        };
+                        loadIsolatedVault();
+                        bootAuthenticatedSession();
+                    }
+                }).catch(() => {});
+            }
+        })();
 
         function formatBRL(val) {
             return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -1036,7 +1057,18 @@
         function saveIsolatedVault() {
             if (!currentUser) return;
             try {
-                localStorage.setItem(`kn_vault_${currentUser.uid}`, JSON.stringify(state));
+                const payload = {
+                    banks: state.banks || [],
+                    jobs: state.jobs || [],
+                    companies: state.companies || [],
+                    fixedExpenses: state.fixedExpenses || [],
+                    transactions: state.transactions || []
+                };
+                localStorage.setItem(`kn_vault_${currentUser.uid}`, JSON.stringify(payload));
+                localStorage.setItem('kn_active_session', JSON.stringify({
+                    ...currentUser,
+                    isDemoOrLocalVault
+                }));
             } catch (e) {}
         }
 
@@ -1046,7 +1078,95 @@
                 const raw = localStorage.getItem(`kn_vault_${currentUser.uid}`);
                 if (raw) {
                     const parsed = JSON.parse(raw);
-                    state = { ...state, ...parsed };
+                    state = {
+                        banks: parsed.banks || [],
+                        jobs: parsed.jobs || [],
+                        companies: parsed.companies || [],
+                        fixedExpenses: parsed.fixedExpenses || [],
+                        transactions: parsed.transactions || [],
+                        pendingImports: [],
+                        pendingBankInfo: null,
+                        pendingOpeningBalance: 0
+                    };
+                }
+            } catch (e) {}
+        }
+
+        async function loadSupabaseVault() {
+            if (!supabaseClient || !currentUser || isDemoOrLocalVault) return;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('user_vaults')
+                    .select('vault_data')
+                    .eq('user_id', currentUser.uid)
+                    .maybeSingle();
+
+                if (error) {
+                    console.warn('Supabase load warning:', error.message);
+                    return;
+                }
+
+                if (data && data.vault_data) {
+                    const cloudHasData =
+                        (data.vault_data.transactions?.length || 0) > 0 ||
+                        (data.vault_data.banks?.length || 0) > 0 ||
+                        (data.vault_data.companies?.length || 0) > 0 ||
+                        (data.vault_data.jobs?.length || 0) > 0 ||
+                        (data.vault_data.fixedExpenses?.length || 0) > 0;
+
+                    const localHasData =
+                        state.transactions.length > 0 ||
+                        state.banks.length > 0 ||
+                        state.companies.length > 0 ||
+                        state.jobs.length > 0 ||
+                        state.fixedExpenses.length > 0;
+
+                    if (cloudHasData || !localHasData) {
+                        state = {
+                            banks: data.vault_data.banks || [],
+                            jobs: data.vault_data.jobs || [],
+                            companies: data.vault_data.companies || [],
+                            fixedExpenses: data.vault_data.fixedExpenses || [],
+                            transactions: data.vault_data.transactions || [],
+                            pendingImports: [],
+                            pendingBankInfo: null,
+                            pendingOpeningBalance: 0
+                        };
+                        saveIsolatedVault();
+                    } else if (localHasData && !cloudHasData) {
+                        await syncSupabaseVault();
+                    }
+                } else if (!data) {
+                    await syncSupabaseVault();
+                }
+                renderAll();
+            } catch (e) {
+                loadIsolatedVault();
+            }
+        }
+
+        async function syncSupabaseVault() {
+            saveIsolatedVault();
+            if (!supabaseClient || !currentUser || isDemoOrLocalVault) return;
+            try {
+                const payload = {
+                    banks: state.banks,
+                    jobs: state.jobs,
+                    companies: state.companies,
+                    fixedExpenses: state.fixedExpenses,
+                    transactions: state.transactions
+                };
+                const { error } = await supabaseClient
+                    .from('user_vaults')
+                    .upsert({
+                        user_id: currentUser.uid,
+                        vault_data: payload,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: 'user_id' });
+
+                if (error) {
+                    console.warn('Supabase sync error:', error.message);
+                    showToast('Salvo localmente! Execute o SQL da tabela user_vaults no Supabase para sincronizar na nuvem.', 'info');
                 }
             } catch (e) {}
         }
@@ -1142,6 +1262,7 @@
                                 name: nameInput || email.split('@')[0]
                             };
                             isDemoOrLocalVault = false;
+                            loadIsolatedVault();
                             await bootAuthenticatedSession();
                             showToast('Conta criada e protegida no Supabase!', 'success');
                             return;
@@ -1159,6 +1280,7 @@
                                 name: data.user.user_metadata?.full_name || email.split('@')[0]
                             };
                             isDemoOrLocalVault = false;
+                            loadIsolatedVault();
                             await bootAuthenticatedSession();
                             showToast('Cofre sincronizado com segurança!', 'success');
                             return;
@@ -1192,6 +1314,7 @@
 
         async function bootAuthenticatedSession() {
             if (!currentUser) return;
+            saveIsolatedVault();
             document.getElementById('auth-screen').classList.add('hidden');
             document.getElementById('app-shell').classList.remove('hidden');
 
@@ -1257,6 +1380,7 @@
             if (supabaseClient && !isDemoOrLocalVault) {
                 await supabaseClient.auth.signOut().catch(() => {});
             }
+            try { localStorage.removeItem('kn_active_session'); } catch (e) {}
             currentUser = null;
             isDemoOrLocalVault = false;
             document.getElementById('app-shell').classList.add('hidden');
@@ -1396,7 +1520,13 @@
             let s = String(raw).replace(/R\$|\s/g, '').trim();
             const isNeg = s.includes('-') || /\(.*\)/.test(s) || /D$/i.test(s);
             s = s.replace(/[()+-]|[CD]$/gi, '');
-            if (s.includes(',') && s.includes('.')) {
+            // Handle Bradesco PDF quirk where thousands AND decimal both use dots (e.g. "10.204.50" or "198.675.81")
+            const lastSepIdx = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+            if (lastSepIdx !== -1 && s.length - lastSepIdx - 1 === 2) {
+                const intPart = s.slice(0, lastSepIdx).replace(/[.,]/g, '');
+                const decPart = s.slice(lastSepIdx + 1);
+                s = `${intPart}.${decPart}`;
+            } else if (s.includes(',') && s.includes('.')) {
                 if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
                     s = s.replace(/\./g, '').replace(',', '.');
                 } else {
@@ -1445,7 +1575,7 @@
             return null;
         }
 
-        // Spatial X-Coordinate PDF Table Parser (handles Bradesco, Itaú, BB, Santander, Caixa, etc.)
+        // Spatial X-Coordinate & Multi-Line Cell PDF Table Parser (Bradesco, Itaú, BB, Santander, Caixa, etc.)
         async function extractStructuredPdfStatement(file, scope, fallbackBank) {
             const buffer = await file.arrayBuffer();
             if (!window.pdfjsLib) return null;
@@ -1463,24 +1593,24 @@
                 const page = await pdf.getPage(pageNum);
                 const content = await page.getTextContent();
 
-                // Group items by Y coordinate (within 4pt tolerance)
+                // Group items by Y coordinate (within 3.5pt tolerance so stacked lines inside merged cells stay distinct)
                 const rowsByY = [];
                 content.items.forEach(item => {
                     const str = (item.str || '').trim();
                     if (!str) return;
                     const x = item.transform?.[4] || 0;
                     const y = item.transform?.[5] || 0;
-                    let row = rowsByY.find(r => Math.abs(r.y - y) <= 4.5);
+                    let row = rowsByY.find(r => Math.abs(r.y - y) <= 3.5);
                     if (!row) {
                         row = { y, cells: [] };
                         rowsByY.push(row);
                     }
-                    row.cells.push({ x, str });
+                    row.cells.push({ x, y, str });
                 });
 
                 rowsByY.sort((a, b) => b.y - a.y);
 
-                // Detect column X-boundaries from table header row (Crédito | Débito | Saldo)
+                // Detect column X-centers from table header row (Data | Histórico | Docto. | Crédito | Débito | Saldo)
                 let creditColX = null;
                 let debitColX = null;
                 let balanceColX = null;
@@ -1528,22 +1658,21 @@
                         return;
                     }
 
-                    // Check if leftmost cell is a Date (carry forward date for blank-date rows below!)
+                    // Extract any dates in the leftmost column (handles both single date and stacked dates like "19/02/2026 20/02/2026")
                     const firstCell = row.cells[0];
-                    let rowDate = null;
-                    if (firstCell && firstCell.x < 120) {
-                        const exactDate = normalizeStatementDate(firstCell.str, primaryYear);
-                        if (exactDate) {
-                            currentDate = exactDate;
-                            rowDate = exactDate;
-                        } else {
-                            // Handle merged date+text cell like "12/01/2026 PAGTO ELETRON..."
-                            const prefixMatch = firstCell.str.match(/^(\d{2}\/\d{2}\/\d{4})\s+(.+)$/);
-                            if (prefixMatch) {
-                                currentDate = normalizeStatementDate(prefixMatch[1], primaryYear);
-                                rowDate = currentDate;
-                                firstCell.str = prefixMatch[2];
-                            }
+                    const rowDates = [];
+                    if (firstCell && firstCell.x < 130) {
+                        const allDatesInCell = firstCell.str.match(/\b\d{2}\/\d{2}\/\d{4}\b/g);
+                        if (allDatesInCell && allDatesInCell.length) {
+                            allDatesInCell.forEach(dStr => {
+                                const norm = normalizeStatementDate(dStr, primaryYear);
+                                if (norm) {
+                                    currentDate = norm;
+                                    rowDates.push(norm);
+                                }
+                            });
+                            const leftover = firstCell.str.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '').trim();
+                            firstCell.str = leftover;
                         }
                     }
 
@@ -1553,63 +1682,63 @@
                     const moneyCells = [];
                     const descCells = [];
 
-                    row.cells.forEach((c, idx) => {
-                        if (idx === 0 && rowDate && normalizeStatementDate(c.str, primaryYear)) return;
+                    row.cells.forEach(c => {
+                        if (!c.str) return;
                         if (isExactMoneyString(c.str)) {
                             moneyCells.push({ x: c.x, raw: c.str, val: parseBrazilianCurrency(c.str) });
                         } else {
                             // Ignore pure 7-digit document numbers in the Docto column
-                            if (doctoColX && Math.abs(c.x - doctoColX) < 45 && /^\d{5,9}$/.test(c.str)) return;
-                            if (!doctoColX && c.x > 260 && /^\d{6,9}$/.test(c.str)) return;
+                            if (doctoColX && Math.abs(c.x - doctoColX) < 48 && /^[\d\s]{5,18}$/.test(c.str)) return;
+                            if (!doctoColX && c.x > 260 && /^[\d\s]{6,18}$/.test(c.str)) return;
                             descCells.push(c.str);
                         }
                     });
 
                     if (!moneyCells.length) return;
-                    const desc = descCells.join(' ').replace(/\s+/g, ' ').trim();
-                    if (!desc || desc.length < 2) return;
-                    if (/^(saldo\s*(anterior|atual|final|do\s*dia|total|em\s*conta)|total\b)/i.test(desc)) return;
+                    const fullDesc = descCells.join(' ').replace(/\s+/g, ' ').trim();
+                    if (!fullDesc || fullDesc.length < 2) return;
+                    if (/^(saldo\s*(anterior|atual|final|do\s*dia|total|em\s*conta)|total\b)/i.test(fullDesc)) return;
 
-                    // Determine Crédito vs Débito using column X-position!
-                    let amount = 0;
-                    let txType = null;
-                    let rowBalance = null;
+                    // Classify each money cell by nearest column X-center (Crédito vs Débito vs Saldo)
+                    const creditsInRow = [];
+                    const debitsInRow = [];
 
-                    if (creditColX !== null && debitColX !== null) {
-                        const midCredDeb = (creditColX + debitColX) / 2;
-                        const midDebBal = balanceColX !== null ? (debitColX + balanceColX) / 2 : (debitColX + 55);
+                    moneyCells.forEach(mc => {
+                        if (creditColX !== null && debitColX !== null && balanceColX !== null) {
+                            const distCred = Math.abs(mc.x - creditColX);
+                            const distDeb = Math.abs(mc.x - debitColX);
+                            const distBal = Math.abs(mc.x - balanceColX);
+                            const minDist = Math.min(distCred, distDeb, distBal);
+                            if (minDist === distCred) creditsInRow.push(Math.abs(mc.val));
+                            else if (minDist === distDeb) debitsInRow.push(Math.abs(mc.val));
+                            // distBal is ignored (running balance column)
+                        } else if (creditColX !== null && debitColX !== null) {
+                            const midCredDeb = (creditColX + debitColX) / 2;
+                            const midDebBal = debitColX + 60;
+                            if (mc.x < midCredDeb) creditsInRow.push(Math.abs(mc.val));
+                            else if (mc.x < midDebBal) debitsInRow.push(Math.abs(mc.val));
+                        } else {
+                            const isCredit = /(dep\s*dinheiro|pix\s*recebido|recebimento|rentab\.invest|ted-transf\s*elet\s*dispon|devolucao\s*pix|transf\s*poup\s*para\s*c\/corr|cr[eé]dito|sal[aá]rio|estorno)/i.test(fullDesc);
+                            if (isCredit) creditsInRow.push(Math.abs(mc.val));
+                            else debitsInRow.push(Math.abs(mc.val));
+                        }
+                    });
 
-                        moneyCells.forEach(mc => {
-                            if (mc.x >= midDebBal) {
-                                rowBalance = mc.val;
-                            } else if (mc.x < midCredDeb) {
-                                amount = Math.abs(mc.val);
-                                txType = 'income';
-                            } else {
-                                amount = Math.abs(mc.val);
-                                txType = 'expense';
-                            }
-                        });
-                    } else {
-                        // Fallback if header X coordinates weren't found: if 2 numbers (amount + balance), take first
-                        const chosen = moneyCells.length >= 2 ? moneyCells[0] : moneyCells[moneyCells.length - 1];
-                        amount = Math.abs(chosen.val);
-                        if (moneyCells.length >= 2) rowBalance = moneyCells[moneyCells.length - 1].val;
-                    }
-
-                    if (!amount || isNaN(amount)) return;
-
-                    if (!txType) {
-                        const isCredit = /(dep\s*dinheiro|pix\s*recebido|recebimento|rentab\.invest|ted-transf\s*elet\s*dispon|devolucao\s*pix|transf\s*poup\s*para\s*c\/corr|cr[eé]dito|sal[aá]rio|estorno)/i.test(desc);
-                        txType = isCredit ? 'income' : 'expense';
-                    }
-
-                    structuredRows.push({
-                        date: currentDate,
-                        desc,
-                        amount,
-                        type: txType,
-                        rowBalance
+                    // Emit each credit and debit found in this row (handles stacked multi-transaction rows cleanly!)
+                    let txIdx = 0;
+                    creditsInRow.forEach(amt => {
+                        if (amt > 0) {
+                            const d = rowDates[Math.min(txIdx, rowDates.length - 1)] || currentDate;
+                            structuredRows.push({ date: d, desc: fullDesc, amount: amt, type: 'income' });
+                            txIdx++;
+                        }
+                    });
+                    debitsInRow.forEach(amt => {
+                        if (amt > 0) {
+                            const d = rowDates[Math.min(txIdx, rowDates.length - 1)] || currentDate;
+                            structuredRows.push({ date: d, desc: fullDesc, amount: amt, type: 'expense' });
+                            txIdx++;
+                        }
                     });
                 });
             }
@@ -1620,8 +1749,8 @@
             const detectedBankInfo = detectBankAgencyAccount(headerText, fallbackBank);
             const targetEntity = detectedBankInfo ? detectedBankInfo.label : fallbackBank;
 
-            // Compute exact opening balance if the statement provides Total Credits, Total Debits & Final Balance
-            // FinalBalance = OpeningBalance + TotalCredits - TotalDebits  =>  OpeningBalance = FinalBalance - TotalCredits + TotalDebits
+            // Compute exact opening balance from official PDF "Total" footer:
+            // FinalBalance = OpeningBalance + TotalCredits - TotalDebits => OpeningBalance = FinalBalance - TotalCredits + TotalDebits
             let openingBalance = 0;
             if (statementTotalCredits !== null && statementTotalDebits !== null && statementFinalBalance !== null) {
                 openingBalance = Number((statementFinalBalance - statementTotalCredits + statementTotalDebits).toFixed(2));
@@ -2195,27 +2324,16 @@
             renderAll();
         };
 
-        // Live Camera Scanner (getUserMedia + Fallback)
-        window.openCameraScanner = async function(purpose) {
-            cameraPurpose = purpose;
-            const modal = document.getElementById('camera-modal');
-            const video = document.getElementById('camera-video');
-            modal.classList.remove('hidden');
-            if (window.lucide) lucide.createIcons();
-
-            try {
-                if (cameraStream) {
-                    cameraStream.getTracks().forEach(t => t.stop());
-                }
-                cameraStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: cameraFacingMode },
-                    audio: false
-                });
-                video.srcObject = cameraStream;
-            } catch (err) {
-                closeCameraScanner();
-                document.getElementById('fallback-camera-input').click();
-            }
+        window.clearAllImportedData = async function() {
+            state.transactions = [];
+            state.banks.forEach(b => { b.balance = 0; });
+            state.pendingImports = [];
+            state.pendingBankInfo = null;
+            state.pendingOpeningBalance = 0;
+            renderPendingImports();
+            await syncSupabaseVault();
+            renderAll();
+            showToast('Lançamentos limpos! Agora envie o PDF do extrato.', 'success');
         };
 
         window.switchCameraFacing = function() {
