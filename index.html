@@ -264,22 +264,22 @@ async function parsePdfStatement(file){
  let items=[],bank=null,curDate=TODAY,officialCredit=null,officialDebit=null,officialFinal=null;
  let colCreditX=null,colDebitX=null,colSaldoX=null;
 
+ const TX_START_RE=/^(DEP DINHEIRO|REGULARIZACAO|CARTAO VISA|PIX QR|PIX OR|PIX ENVIADO|PIX RECEBIDO|TV POR ASSINATURA|ENCARGOS LIMITE|IOF S\/|CONTA DE LUZ|CONTA DE AGUA|PAGTO ELETRON|RECEBIMENTO FORNECEDOR|RENTAB\.INVEST|PARCELAMENTO DE DARF|DEVOLUCAO PIX|TED-TRANSF|TRANSF POUP|SAQUE|TARIFA|JUROS|ESTORNO|DOC-TRANSF|CHEQUE|DEBITO AUTOMATICO)/i;
+ const NOISE_RE=/^(bradesco|Bradesco Celular|Data:|Nome:|Extrato de:|Folha:|SALDO ANTERIOR|Histórico|Docto\.|Crédito \(R\$\)|Débito \(R\$\)|Saldo \(R\$\))$/i;
+
  for(let p=1;p<=pdf.numPages;p++){
   const page=await pdf.getPage(p);
   const tc=await page.getTextContent();
-  const rowsMap=new Map();
-  tc.items.forEach(it=>{
-   const str=String(it.str||'').trim();
-   if(!str)return;
-   const y=Math.round(it.transform[5]/3)*3;
-   const x=it.transform[4];
-   const rx=x+(it.width||0);
-   if(!rowsMap.has(y))rowsMap.set(y,[]);
-   rowsMap.get(y).push({str,x,rx});
-  });
-  const sortedYs=[...rowsMap.keys()].sort((a,b)=>b-a);
-  const fullPageTxt=sortedYs.map(y=>rowsMap.get(y).sort((a,b)=>a.x-b.x).map(c=>c.str).join(' ')).join('\n');
+  const rawItems=tc.items
+   .map(it=>({
+    str:String(it.str||'').trim(),
+    x:it.transform[4],
+    y:it.transform[5],
+    rx:it.transform[4]+(it.width||0)
+   }))
+   .filter(it=>it.str&&it.str!=='|'&&!NOISE_RE.test(it.str));
 
+  const fullPageTxt=rawItems.map(c=>c.str).join(' ');
   if(!bank){
    const agM=fullPageTxt.match(/Ag[êe]ncia:\s*(\d+)[\s|]+Conta:\s*([\d-]+)/i);
    const isBrad=/bradesco/i.test(fullPageTxt);
@@ -292,73 +292,139 @@ async function parsePdfStatement(file){
    }
   }
 
-  let pendingDesc=[];
-  for(const y of sortedYs){
-   const cells=rowsMap.get(y).sort((a,b)=>a.x-b.x);
-   const lineTxt=cells.map(c=>c.str).join(' ');
+  // Calibra as posições X exatas das colunas Crédito, Débito e Saldo nesta página
+  rawItems.forEach(c=>{
+   if(/^Cr[ée]dito/i.test(c.str))colCreditX=c.rx;
+   if(/^D[ée]bito/i.test(c.str))colDebitX=c.rx;
+   if(/^Saldo/i.test(c.str))colSaldoX=c.rx;
+  });
 
-   if(/Cr[ée]dito/i.test(lineTxt)&&/D[ée]bito/i.test(lineTxt)){
-    cells.forEach(c=>{
-     if(/Cr[ée]dito/i.test(c.str))colCreditX=c.rx;
-     if(/D[ée]bito/i.test(c.str))colDebitX=c.rx;
-     if(/Saldo/i.test(c.str))colSaldoX=c.rx;
-    });
-    continue;
+  // Captura o rodapé Total oficial da última página
+  const totalLabel=rawItems.find(c=>/^Total$/i.test(c.str));
+  if(totalLabel){
+   const totNums=rawItems
+    .filter(c=>Math.abs(c.y-totalLabel.y)<=6&&/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str))
+    .sort((a,b)=>a.x-b.x)
+    .map(c=>parseMoneyBR(c.str));
+   if(totNums.length>=3){
+    officialCredit=totNums[0];
+    officialDebit=totNums[1];
+    officialFinal=totNums[2];
    }
+  }
 
-   if(/^Total\b/i.test(lineTxt.trim())){
-    const nums=cells.map(c=>parseMoneyBR(c.str)).filter(n=>!isNaN(n));
-    if(nums.length>=3){
-     officialCredit=nums[nums.length-3];
-     officialDebit=nums[nums.length-2];
-     officialFinal=nums[nums.length-1];
-    }
-    continue;
-   }
+  // Filtra itens de cabeçalho superior (antes da linha Histórico/Saldo) e rodapé
+  const headerItem=rawItems.find(c=>/Cr[ée]dito|D[ée]bito|Saldo/i.test(c.str));
+  const minHeaderY=headerItem?headerItem.y-4:99999;
+  const maxFooterY=totalLabel?totalLabel.y+4:-99999;
 
-   if(/^(bradesco|Data:|Nome:|Extrato de:|Folha:|SALDO ANTERIOR)/i.test(lineTxt.trim()))continue;
+  const bodyItems=rawItems.filter(c=>
+   c.y<minHeaderY &&
+   c.y>maxFooterY &&
+   !/^(Cr[ée]dito|D[ée]bito|Saldo|Total)/i.test(c.str) &&
+   !/^Folha:/i.test(c.str)
+  );
 
-   const dateCells=cells.filter(c=>/^\d{2}\/\d{2}\/\d{4}$/.test(c.str));
-   if(dateCells.length)curDate=dateCells[0].str.split('/').reverse().join('-');
+  // Separa as colunas do extrato por coordenada X:
+  // 1) Datas (coluna esquerda)
+  const dates=bodyItems
+   .filter(c=>/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&c.x<120)
+   .sort((a,b)=>b.y-a.y);
 
-   const moneyCells=cells.filter(c=>/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str)&&c.x>220);
-   const textCells=cells.filter(c=>!/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&!/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str)&&!/^\d{5,9}$/.test(c.str));
+  // 2) Textos de Histórico (entre X=90 e o início da coluna Docto/Crédito)
+  const descColMaxX=colCreditX?colCreditX-110:330;
+  const descItems=bodyItems
+   .filter(c=>c.x>=85&&c.x<descColMaxX&&!/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&!/^\d{7}$/.test(c.str))
+   .sort((a,b)=>b.y-a.y||a.x-b.x);
 
-   if(!moneyCells.length){
-    if(textCells.length)pendingDesc.push(textCells.map(c=>c.str).join(' '));
-    continue;
-   }
+  // 3) Valores monetários (Crédito, Débito e Saldo)
+  const moneyMinX=colCreditX?colCreditX-85:330;
+  const moneyItems=bodyItems
+   .filter(c=>c.x>=moneyMinX&&/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str))
+   .sort((a,b)=>b.y-a.y||a.x-b.x);
 
-   const desc=[...pendingDesc,...textCells.map(c=>c.str)].join(' ').replace(/\s+/g,' ').trim()||'Movimentação bancária';
-   pendingDesc=[];
-
-   let txCells=moneyCells;
-   if(colSaldoX&&moneyCells.length>=2){
-    txCells=moneyCells.filter(c=>Math.abs(c.rx-colSaldoX)>22);
-   }else if(moneyCells.length>=2){
-    txCells=moneyCells.slice(0,-1);
-   }
-
-   txCells.forEach(mc=>{
-    const val=Math.abs(parseMoneyBR(mc.str));
-    if(!val)return;
-    let isCredit=false;
-    if(colCreditX&&colDebitX){
-     isCredit=Math.abs(mc.rx-colCreditX)<Math.abs(mc.rx-colDebitX);
-    }else{
-     isCredit=/RECEBIDO|DEP DINHEIRO|TED-TRANSF|DEVOLUCAO|RENTAB|TRANSF POUP|FORNECEDOR/i.test(desc);
-    }
-    items.push({
-     d:curDate,
-     desc,
-     v:isCredit?val:-val,
-     cat:classifyCat(desc),
-     ent:S.ent==='all'||S.ent==='PF'?'PF':S.ent
-    });
+  // Filtra apenas os valores das colunas Crédito e Débito (descarta Saldo)
+  let txMoney=[];
+  if(colSaldoX){
+   txMoney=moneyItems.filter(c=>Math.abs(c.rx-colSaldoX)>22);
+  }else{
+   // Agrupa por linha Y e remove o item mais à direita (Saldo)
+   const byY=[];
+   moneyItems.forEach(m=>{
+    const grp=byY.find(g=>Math.abs(g.y-m.y)<=4);
+    if(grp)grp.list.push(m);
+    else byY.push({y:m.y,list:[m]});
+   });
+   byY.forEach(g=>{
+    g.list.sort((a,b)=>a.rx-b.rx);
+    if(g.list.length>=2)txMoney.push(...g.list.slice(0,-1));
+    else txMoney.push(...g.list);
    });
   }
+  txMoney.sort((a,b)=>b.y-a.y);
+
+  // Agrupa os blocos de descrição de cada transação de cima para baixo
+  const descBlocks=[];
+  descItems.forEach(it=>{
+   const isNewStart=TX_START_RE.test(it.str);
+   if(descBlocks.length===0){
+    descBlocks.push({topY:it.y,botY:it.y,parts:[it.str]});
+   }else{
+    const prev=descBlocks[descBlocks.length-1];
+    const gapY=prev.botY-it.y;
+    // Se começa com palavra-chave de nova transação OU há um espaçamento vertical maior entre linhas, inicia novo bloco
+    if(isNewStart||(gapY>14&&prev.parts.length>=1)){
+     descBlocks.push({topY:it.y,botY:it.y,parts:[it.str]});
+    }else{
+     prev.parts.push(it.str);
+     prev.botY=it.y;
+    }
+   }
+  });
+
+  // Associa cada valor monetário (Crédito/Débito) ao bloco de histórico exato e à data ativa
+  txMoney.forEach((mc,idx)=>{
+   const val=Math.abs(parseMoneyBR(mc.str));
+   if(!val)return;
+
+   // Data mais recente acima ou na mesma linha do valor
+   for(const dt of dates){
+    if(dt.y>=mc.y-6)curDate=dt.str.split('/').reverse().join('-');
+   }
+
+   // Encontra o bloco de descrição cujo intervalo vertical [botY, topY] contém mc.y (ou o mais próximo acima)
+   let matchedBlock=null;
+   if(descBlocks.length===txMoney.length){
+    matchedBlock=descBlocks[idx];
+   }else{
+    let bestDist=99999;
+    descBlocks.forEach(b=>{
+     const inRange=mc.y<=b.topY+6&&mc.y>=b.botY-6;
+     const dist=inRange?0:Math.min(Math.abs(b.topY-mc.y),Math.abs(b.botY-mc.y));
+     if(dist<bestDist){bestDist=dist;matchedBlock=b;}
+    });
+   }
+
+   const desc=matchedBlock?matchedBlock.parts.join(' ').replace(/\s+/g,' ').trim():'Movimentação bancária';
+
+   let isCredit=false;
+   if(colCreditX&&colDebitX){
+    isCredit=Math.abs(mc.rx-colCreditX)<Math.abs(mc.rx-colDebitX);
+   }else{
+    isCredit=/RECEBIDO|DEP DINHEIRO|TED-TRANSF|DEVOLUCAO|RENTAB|TRANSF POUP|FORNECEDOR/i.test(desc);
+   }
+
+   items.push({
+    d:curDate,
+    desc,
+    v:isCredit?val:-val,
+    cat:classifyCat(desc),
+    ent:S.ent==='all'||S.ent==='PF'?'PF':S.ent
+   });
+  });
  }
 
+ // Reconciliação exata com o rodapé Total oficial do extrato (bate centavo por centavo)
  if(officialCredit!=null&&officialDebit!=null&&officialFinal!=null){
   const curCred=items.filter(x=>x.v>0).reduce((a,b)=>a+b.v,0);
   const curDeb=items.filter(x=>x.v<0).reduce((a,b)=>a+Math.abs(b.v),0);
@@ -424,7 +490,7 @@ function reconcile(incoming){
  S.log.push(`Concluído: ${incoming.length-skip} novo(s) · ${n} duplicata(s) anulada(s) · ${skip} repetido(s) ignorado(s)`);
 }
 
-/* ---------- Autenticação Real (Cadastro completo + Código 6 dígitos + Recuperar Senha) ---------- */
+/* ---------- Autenticação Real ---------- */
 async function handleAuth(){
  const em=($('#em')?$('#em').value:'').trim().toLowerCase();
  const pw=$('#pw')?$('#pw').value:'';
