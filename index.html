@@ -29,6 +29,8 @@
             window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         }
     </script>
+    <!-- Tesseract.js Client-Side OCR Fallback for Scanned PDFs/Images -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -1326,93 +1328,42 @@
             const scope = document.getElementById('bank-scope').value;
             const balance = parseFloat(document.getElementById('bank-balance').value) || 0;
             state.banks.push({ id: `b_${Date.now()}`, name, scope, balance });
-            e.target.reset();
-            document.getElementById('custom-bank-group').classList.add('hidden');
-            await syncSupabaseVault();
-            renderAll();
-            showToast(`Banco ${name} cadastrado!`, 'success');
-        };
-
-        window.addJob = async function(e) {
-            e.preventDefault();
-            const company = document.getElementById('job-company').value.trim();
-            const role = document.getElementById('job-role').value.trim();
-            const salary = parseFloat(document.getElementById('job-salary').value) || 0;
-            state.jobs.push({ id: `j_${Date.now()}`, company, role, salary });
-            e.target.reset();
-            await syncSupabaseVault();
-            renderAll();
-            showToast(`Emprego em ${company} cadastrado!`, 'success');
-        };
-
-        let cnpjDebounce = null;
-        window.handleCnpjLookup = function(rawVal) {
-            const digits = rawVal.replace(/\D/g, '');
-            const statusEl = document.getElementById('cnpj-lookup-status');
-            if (digits.length !== 14) {
-                statusEl.textContent = digits.length > 0 ? `${digits.length}/14 dígitos...` : '';
-                return;
-            }
-            statusEl.textContent = 'Consultando Receita Federal...';
-            clearTimeout(cnpjDebounce);
-            cnpjDebounce = setTimeout(async () => {
-                try {
-                    const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
-                    if (!res.ok) throw new Error('CNPJ não encontrado');
-                    const data = await res.json();
-                    const companyName = data.nome_fantasia || data.razao_social || '';
-                    if (companyName) document.getElementById('company-name').value = companyName;
-
-                    if (data.opcao_pelo_mei) {
-                        document.getElementById('company-regime').value = 'MEI';
-                        applyDefaultRegimeTax('MEI');
-                    } else if (data.opcao_pelo_simples) {
-                        document.getElementById('company-regime').value = 'Simples Nacional (Anexo III)';
-                        applyDefaultRegimeTax('Simples Nacional (Anexo III)');
-                    } else {
-                        document.getElementById('company-regime').value = 'Lucro Presumido (Serviços)';
-                        applyDefaultRegimeTax('Lucro Presumido (Serviços)');
-                    }
-                    statusEl.textContent = `Encontrado: ${data.descricao_situacao_cadastral || 'Ativa'}`;
-                } catch (err) {
-                    statusEl.textContent = 'Preencha o nome e confira a alíquota abaixo.';
-                }
-            }, 350);
-        };
-
-        // Exact Statement Upload Processor (Parses Real CSV, OFX, TXT, PDF Text & Vision OCR)
-        function parseBrazilianCurrency(raw) {
-            if (!raw) return NaN;
-            let cleaned = String(raw).replace(/[R$\s]/g, '').trim();
-            const isNeg = cleaned.startsWith('-') || cleaned.endsWith('-') || /\(.*\)/.test(cleaned) || /D$/i.test(cleaned);
-            cleaned = cleaned.replace(/[()+-CDcd]/g, '');
-            if (cleaned.includes(',') && cleaned.includes('.')) {
-                if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
-                    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
-                } else {
-                    cleaned = cleaned.replace(/,/g, '');
-                }
-            } else if (cleaned.includes(',')) {
-                cleaned = cleaned.replace(',', '.');
-            }
-            const val = parseFloat(cleaned);
-            if (isNaN(val)) return NaN;
-            return isNeg ? -Math.abs(val) : val;
-        }
-
-        function normalizeStatementDate(rawDate) {
+        function normalizeStatementDate(rawDate, fallbackYear = new Date().getFullYear()) {
             const s = (rawDate || '').trim();
             if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-            const brMatch = s.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})$/);
-            if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
-            const shortBr = s.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{2})$/);
-            if (shortBr) return `20${shortBr[3]}-${shortBr[2]}-${shortBr[1]}`;
+            const brMatch = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+            if (brMatch) return `${brMatch[3]}-${brMatch[2].padStart(2, '0')}-${brMatch[1].padStart(2, '0')}`;
+            const shortBr = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2})$/);
+            if (shortBr) return `20${shortBr[3]}-${shortBr[2].padStart(2, '0')}-${shortBr[1].padStart(2, '0')}`;
+            const dayMonthOnly = s.match(/^(\d{1,2})[\/.-](\d{1,2})$/);
+            if (dayMonthOnly) return `${fallbackYear}-${dayMonthOnly[2].padStart(2, '0')}-${dayMonthOnly[1].padStart(2, '0')}`;
+
+            const ptMonths = {
+                jan: '01', janeiro: '01',
+                fev: '02', fevereiro: '02',
+                mar: '03', marco: '03', 'março': '03',
+                abr: '04', abril: '04',
+                mai: '05', maio: '05',
+                jun: '06', junho: '06',
+                jul: '07', julho: '07',
+                ago: '08', agosto: '08',
+                set: '09', setembro: '09',
+                out: '10', outubro: '10',
+                nov: '11', novembro: '11',
+                dez: '12', dezembro: '12'
+            };
+            const textDate = s.toLowerCase().match(/^(\d{1,2})\s*(?:de\s+)?([a-zç]{3,9})(?:\s*(?:de\s+|\/)?(\d{2,4}))?$/i);
+            if (textDate && ptMonths[textDate[2]]) {
+                const yr = textDate[3] ? (textDate[3].length === 2 ? `20${textDate[3]}` : textDate[3]) : String(fallbackYear);
+                return `${yr}-${ptMonths[textDate[2]]}-${textDate[1].padStart(2, '0')}`;
+            }
             return null;
         }
 
         function extractTransactionsFromPlainText(rawText, scope, bank) {
             const items = [];
-            const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const detectedYears = (rawText.match(/\b(202\d)\b/g) || []).map(Number);
+            const primaryYear = detectedYears.length ? detectedYears[0] : new Date().getFullYear();
 
             // 1. OFX SGML/XML tag support (<STMTTRN>)
             if (/<STMTTRN>/i.test(rawText)) {
@@ -1437,21 +1388,36 @@
                 if (items.length) return items;
             }
 
-            // 2. Line-by-line CSV, TXT, or extracted PDF statement lines
-            const lineRegex = /(\d{4}-\d{2}-\d{2}|\d{2}[\/.-]\d{2}[\/.-]\d{2,4})\s*[;,\t|\s]+(.+?)\s*[;,\t|\s]+([+-]?\s*(?:R\$\s*)?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})\s*[CD+-]?)$/i;
+            // Pre-normalize text so inline dates start on clean lines and month headers update current year/month
+            const normalizedText = rawText
+                .replace(/\u00A0/g, ' ')
+                .replace(/(\b\d{2}[\/.-]\d{2}(?:[\/.-]\d{2,4})?\b)/g, '\n$1 ')
+                .replace(/(\b\d{1,2}\s+(?:JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\s+\d{2,4}\b)/gi, '\n$1 ');
+
+            const lines = normalizedText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            let activeYear = primaryYear;
+            let lastMonthSeen = null;
+
+            const dateTokenPattern = /^(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?|\d{1,2}\s+(?:de\s+)?(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*(?:\s*(?:de\s+|\/)?\d{2,4})?)\b\s*(.*)$/i;
+            const moneyTokenRegex = /[+-]?\s*(?:R\$\s*)?\d{1,3}(?:\.\d{3})*,\d{2}\s*[CD+-]?|[+-]?\s*(?:R\$\s*)?\d+\.\d{2}\s*[CD+-]?/gi;
 
             lines.forEach(line => {
-                // First try delimited columns (CSV/TSV)
+                // Check if line is a month/year header (e.g., "Janeiro 2025", "02/2025", "Período: 01/01/2025 a 31/12/2025")
+                const headerYearMatch = line.match(/\b(202\d)\b/);
+                if (headerYearMatch && line.length < 65 && !moneyTokenRegex.test(line)) {
+                    activeYear = Number(headerYearMatch[1]);
+                }
+
+                // CSV / Delimited check first
                 const cols = line.split(/[;\t|]/).map(c => c.trim()).filter(Boolean);
                 if (cols.length >= 3) {
-                    const iso = normalizeStatementDate(cols[0]);
+                    const iso = normalizeStatementDate(cols[0], activeYear);
                     if (iso) {
-                        // Find numeric column from right to left
                         for (let i = cols.length - 1; i >= 1; i--) {
                             const num = parseBrazilianCurrency(cols[i]);
                             if (!isNaN(num) && num !== 0 && /[.,]\d{2}/.test(cols[i])) {
                                 const descParts = cols.slice(1, i).join(' - ').trim();
-                                if (descParts && !/saldo\s*(anterior|atual|final|do\s*dia)/i.test(descParts)) {
+                                if (descParts && !/saldo\s*(anterior|atual|final|do\s*dia|bloqueado|dispon[ií]vel)/i.test(descParts)) {
                                     items.push({
                                         date: iso,
                                         desc: descParts,
@@ -1467,23 +1433,59 @@
                     }
                 }
 
-                // Fallback regex for space-separated PDF/TXT rows
-                const m = line.match(lineRegex);
-                if (m) {
-                    const iso = normalizeStatementDate(m[1]);
-                    const desc = m[2].trim();
-                    const num = parseBrazilianCurrency(m[3]);
-                    if (iso && desc && !isNaN(num) && num !== 0 && !/saldo\s*(anterior|atual|final|do\s*dia)/i.test(desc)) {
-                        items.push({
-                            date: iso,
-                            desc,
-                            amount: Math.abs(num),
-                            type: num > 0 ? 'income' : 'expense',
-                            scope,
-                            entity: bank
-                        });
+                // Flexible PDF / Bank Statement Row Match
+                const dm = line.match(dateTokenPattern);
+                if (!dm) return;
+
+                const rawDateStr = dm[1];
+                const restOfLine = dm[2] || '';
+                const moneyMatches = [...restOfLine.matchAll(moneyTokenRegex)];
+                if (!moneyMatches.length) return;
+
+                // If line has 2 amounts (Transaction Value + Running Balance at end), use the FIRST amount; otherwise use the matched amount
+                const chosenMoneyMatch = moneyMatches.length >= 2 ? moneyMatches[0] : moneyMatches[moneyMatches.length - 1];
+                const rawMoneyStr = chosenMoneyMatch[0];
+                let num = parseBrazilianCurrency(rawMoneyStr);
+                if (isNaN(num) || num === 0) return;
+
+                let desc = restOfLine.slice(0, chosenMoneyMatch.index).replace(/^[-–•:\s]+|[-–•:\s]+$/g, '').trim();
+                if (!desc) {
+                    desc = restOfLine.replace(rawMoneyStr, '').trim();
+                }
+                if (!desc || desc.length < 2) return;
+                if (/^(saldo\s*(anterior|atual|final|do\s*dia|total|em\s*conta)|total\s*(de\s*)?(entradas|sa[ií]das)|rendimento\s*l[ií]quido)/i.test(desc)) return;
+
+                // Infer credit vs debit from Brazilian bank keywords if sign wasn't explicit
+                const explicitNeg = rawMoneyStr.includes('-') || /\bD\b$/i.test(rawMoneyStr.trim()) || /\(.*\)/.test(rawMoneyStr);
+                const explicitPos = rawMoneyStr.includes('+') || /\bC\b$/i.test(rawMoneyStr.trim());
+                if (!explicitNeg && !explicitPos) {
+                    const isDebitKeyword = /(pagamento|pagto|compra|d[eé]bito|pix\s*enviado|transf(?:er[eê]ncia)?\s*enviada|ted\s*enviada|doc\s*enviado|tarifa|iof|saque|boleto|fatura|ifood|uber|mercado|posto)/i.test(desc);
+                    const isCreditKeyword = /(recebido|cr[eé]dito|pix\s*recebido|transf(?:er[eê]ncia)?\s*recebida|dep[oó]sito|sal[aá]rio|estorno|resgate|rendimento)/i.test(desc);
+                    if (isDebitKeyword && !isCreditKeyword) num = -Math.abs(num);
+                    else if (isCreditKeyword && !isDebitKeyword) num = Math.abs(num);
+                    else num = -Math.abs(num);
+                }
+
+                // Track year rollover across 12-month statements without explicit year on each row
+                const isoDate = normalizeStatementDate(rawDateStr, activeYear);
+                if (!isoDate) return;
+                const currentMonthNum = Number(isoDate.slice(5, 7));
+                if (!/\b20\d{2}\b/.test(rawDateStr) && lastMonthSeen !== null) {
+                    if (lastMonthSeen === 12 && currentMonthNum === 1) {
+                        activeYear += 1;
                     }
                 }
+                lastMonthSeen = currentMonthNum;
+                const finalDate = normalizeStatementDate(rawDateStr, activeYear) || isoDate;
+
+                items.push({
+                    date: finalDate,
+                    desc,
+                    amount: Math.abs(num),
+                    type: num > 0 ? 'income' : 'expense',
+                    scope,
+                    entity: bank
+                });
             });
 
             return items;
@@ -1554,7 +1556,7 @@
                     const content = await page.getTextContent();
                     const rowsByY = new Map();
                     content.items.forEach(item => {
-                        const yKey = Math.round((item.transform?.[5] || 0) / 4) * 4;
+                        const yKey = Math.round((item.transform?.[5] || 0) / 5) * 5;
                         if (!rowsByY.has(yKey)) rowsByY.set(yKey, []);
                         rowsByY.get(yKey).push({ x: item.transform?.[4] || 0, str: item.str });
                     });
@@ -1569,7 +1571,27 @@
                         if (lineStr) allPagesLines.push(lineStr);
                     });
                 }
-                return allPagesLines.join('\n');
+                const combinedText = allPagesLines.join('\n');
+                if (combinedText.trim().length > 40) return combinedText;
+
+                // Scanned PDF without text layer: run local OCR on pages via Tesseract.js
+                if (window.Tesseract) {
+                    const maxOcrPages = Math.min(pdf.numPages, 15);
+                    const ocrTexts = [];
+                    for (let p = 1; p <= maxOcrPages; p++) {
+                        showToast(`PDF escaneado detectado — lendo página ${p} de ${maxOcrPages} via OCR...`, 'info');
+                        const page = await pdf.getPage(p);
+                        const viewport = page.getViewport({ scale: 1.8 });
+                        const canvas = document.createElement('canvas');
+                        canvas.width = viewport.width;
+                        canvas.height = viewport.height;
+                        const ctx = canvas.getContext('2d');
+                        await page.render({ canvasContext: ctx, viewport }).promise;
+                        const { data: { text } } = await window.Tesseract.recognize(canvas, 'por');
+                        if (text) ocrTexts.push(text);
+                    }
+                    return ocrTexts.join('\n');
+                }
             }
             const rawLatin = new TextDecoder('latin1').decode(buffer);
             const textChunks = (rawLatin.match(/\(([^()\\]{2,})\)/g) || []).map(c => c.slice(1, -1));
