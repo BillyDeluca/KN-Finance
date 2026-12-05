@@ -29,12 +29,13 @@ main{flex:1;padding:24px;max-width:1080px;margin:0 auto;width:100%;min-width:0}
 label{display:block;font-size:13px;color:var(--mut);margin-bottom:10px}
 input,select{width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--g2);outline-offset:1px}
-.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.btn{cursor:pointer;border:0;border-radius:10px;padding:9px 15px;font:inherit;font-weight:600;background:var(--g);color:#fff}
+.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.btn{cursor:pointer;border:0;border-radius:10px;padding:10px 15px;font:inherit;font-weight:600;background:var(--g);color:#fff}
 .btn:disabled{opacity:.55;cursor:not-allowed}
-.btn.alt{background:var(--soft);color:var(--g)}.btn.warn{background:var(--redbg);color:var(--red)}.btn.sm{padding:5px 10px;font-size:13px}
+.btn.alt{background:var(--soft);color:var(--g)}.btn.warn{background:var(--redbg);color:var(--red)}.btn.sm{padding:6px 12px;font-size:13px}
 .btn.plus{width:34px;height:34px;padding:0;font-size:20px;border-radius:50%;background:#ffb81c;color:#1a1200}
 .btn.amber{background:#ffb81c;color:#1a1200;border-radius:99px;padding:10px 26px}
+.linkbtn{all:unset;cursor:pointer;color:var(--g2);font-size:13px;font-weight:600;text-decoration:underline}
 .tags{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--soft);color:var(--g)}
 .tags.gold{background:#f5a623;color:#1a1200}.tags.red{background:var(--redbg);color:var(--red)}
 .tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:520px}
@@ -44,7 +45,8 @@ td.r,th.r{text-align:right}tr.dup td{opacity:.5;text-decoration:line-through}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .drop{border:2px dashed var(--g2);border-radius:14px;padding:22px;text-align:center;background:var(--soft)}
 .note{background:var(--goldbg);color:var(--gold);border-radius:10px;padding:10px 13px;font-size:13px;margin-bottom:14px}
-.auth{max-width:420px;margin:7vh auto;padding:0 16px}.auth .card{padding:26px}
+.auth{max-width:460px;margin:5vh auto;padding:0 16px}.auth .card{padding:26px}
+.code-in{text-align:center;font-size:24px;font-weight:700;letter-spacing:8px;text-transform:uppercase}
 .log{font-size:13px;color:var(--mut);margin:6px 0 0;padding-left:18px;max-height:220px;overflow:auto}
 .tick{background:var(--card);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;font-size:13px}
 .tick>div{display:inline-flex;gap:30px;padding:9px 0;animation:tk 60s linear infinite}
@@ -65,10 +67,12 @@ summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;flex-
 <div id="root"></div>
 <script>
 const SUPABASE_URL='https://sqrfmkqwdoxmoyljqgbp.supabase.co';
-const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcmZta3F3ZG94bW95bGpxZ2JwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NjM1OTcsImV4cCI6MjA5MTMzOTU5N30.O0w44267W5o3z-m7X7R-bF9wX18mI0m3uV8H8h7L9J4';
+const SUPABASE_ANON_KEY='sb_publishable_KAD63byEHdS4JLmgu2wq6Q_SW_K3AiU';
 const ADMIN_EMAIL='keith@knfinance.com.br';
 const ADMIN_PASS='AdminKN@2026';
-const sb=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+
+const isKeyConfigured=Boolean(SUPABASE_ANON_KEY&&(SUPABASE_ANON_KEY.startsWith('eyJ')||SUPABASE_ANON_KEY.startsWith('sb_publishable_')));
+const sb=(window.supabase&&isKeyConfigured)?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 const R=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -93,7 +97,8 @@ const blankVault=()=>({
 
 let S={
  stage:'auth',tab:'entrar',view:'painel',ent:'all',month:'all',admin:false,
- user:null,busy:false,co:null,nl:null,mt:'',email:'',
+ user:null,busy:false,co:null,nl:null,mt:'',
+ fname:'',lname:'',age:'',email:'',pendingEmail:'',otpType:'signup',
  ...blankVault(),
  users:[],
  market:[
@@ -133,7 +138,9 @@ async function loadVault(user){
    }
   }catch(_){}
   try{
-   await sb.from('app_users').upsert({id:user.id,email:user.email,status:'ativo'},{onConflict:'id'});
+   const meta=user.user_metadata||{};
+   const fullName=[meta.first_name,meta.last_name].filter(Boolean).join(' ');
+   await sb.from('app_users').upsert({id:user.id,email:fullName?`${fullName} (${user.email})`:user.email,status:'ativo'},{onConflict:'id'});
   }catch(_){}
  }
 }
@@ -170,7 +177,7 @@ const entName=e=>e==='PF'?'Pessoa física':(S.pjs.find(p=>p.id===e)||{nome:'PJ'}
 const set=o=>{Object.assign(S,o);saveVault();render()};
 const live=()=>S.tx.filter(t=>!t.dup&&(S.ent==='all'||t.ent==S.ent)&&(S.month==='all'||String(t.d||'').startsWith(S.month)));
 const fd=d=>String(d||'').split('-').reverse().join('/');
-const warn=t=>{let e=$('#wn');if(!e){e=document.createElement('div');e.id='wn';e.className='note';e.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:30;box-shadow:0 4px 18px rgba(0,0,0,.25)';document.body.appendChild(e)}e.textContent=t;e.hidden=false;clearTimeout(e.t);e.t=setTimeout(()=>{if(e)e.hidden=true},4000)};
+const warn=t=>{let e=$('#wn');if(!e){e=document.createElement('div');e.id='wn';e.className='note';e.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:30;box-shadow:0 4px 18px rgba(0,0,0,.25)';document.body.appendChild(e)}e.textContent=t;e.hidden=false;clearTimeout(e.t);e.t=setTimeout(()=>{if(e)e.hidden=true},4500)};
 
 /* ---------- Classificação & Parse Monetário ---------- */
 function classifyCat(desc){
@@ -202,7 +209,7 @@ function parseMoneyBR(raw){
  return neg?-val:val;
 }
 
-/* ---------- Leitura Real de Extratos (PDF multi-páginas, OFX, CSV) ---------- */
+/* ---------- Leitura Real de Extratos ---------- */
 async function handleStatementFiles(fileList){
  const files=[...fileList];
  if(!files.length)return;
@@ -414,11 +421,11 @@ function reconcile(incoming){
  S.log.push(`Concluído: ${incoming.length-skip} novo(s) · ${n} duplicata(s) anulada(s) · ${skip} repetido(s) ignorado(s)`);
 }
 
-/* ---------- Autenticação Real ---------- */
+/* ---------- Autenticação Real (Cadastro completo + Código 6 dígitos + Recuperar Senha) ---------- */
 async function handleAuth(){
- const em=($('#em').value||'').trim().toLowerCase();
- const pw=$('#pw').value||'';
- if(!em||pw.length<6)return warn('Informe e-mail válido e senha (mínimo 6 caracteres).');
+ const em=($('#em')?$('#em').value:'').trim().toLowerCase();
+ const pw=$('#pw')?$('#pw').value:'';
+ S.email=em;
 
  if(em===ADMIN_EMAIL&&pw===ADMIN_PASS){
   S.admin=true;S.view='admin';S.stage='app';
@@ -427,26 +434,154 @@ async function handleAuth(){
   render();return;
  }
 
- S.busy=true;render();
- try{
-  if(S.tab==='criar'){
-   const {data,error}=await sb.auth.signUp({email:em,password:pw});
+ if(!sb){
+  return warn('Configure a chave SUPABASE_ANON_KEY no arquivo index.html.');
+ }
+
+ if(!em||!em.includes('@'))return warn('Informe um endereço de e-mail válido.');
+
+ if(S.tab==='criar'){
+  const fn=($('#fn').value||'').trim();
+  const ln=($('#ln').value||'').trim();
+  const ag=parseInt($('#ag').value,10);
+  const pw2=$('#pw2').value||'';
+  S.fname=fn;S.lname=ln;S.age=$('#ag').value;
+  if(!fn||!ln)return warn('Preencha seu nome e sobrenome.');
+  if(!ag||ag<18||ag>120)return warn('Informe uma idade válida (mínimo 18 anos).');
+  if(pw.length<6)return warn('A senha precisa ter pelo menos 6 caracteres.');
+  if(pw!==pw2)return warn('As duas senhas digitadas não conferem.');
+
+  S.busy=true;render();
+  try{
+   const {data,error}=await sb.auth.signUp({
+    email:em,
+    password:pw,
+    options:{data:{first_name:fn,last_name:ln,age:ag}}
+   });
    if(error)throw error;
-   if(data.user){
+   if(data.session&&data.user){
     await loadVault(data.user);
     S.stage='app';S.admin=false;S.view='painel';
-    warn('Conta criada com sucesso!');
+    warn(`Bem-vindo(a), ${fn}! Conta criada.`);
    }else{
+    S.pendingEmail=em;
+    S.otpType='signup';
     S.stage='verify';
+    warn(`Código de 6 dígitos enviado para ${em}. Verifique sua caixa de entrada ou spam.`);
    }
-  }else{
+  }catch(err){
+   warn(err.message||'Erro ao criar conta. Verifique os dados.');
+  }finally{
+   S.busy=false;render();
+  }
+ }else{
+  if(pw.length<6)return warn('Digite sua senha.');
+  S.busy=true;render();
+  try{
    const {data,error}=await sb.auth.signInWithPassword({email:em,password:pw});
-   if(error)throw error;
+   if(error){
+    if(/email not confirmed/i.test(error.message)){
+     S.pendingEmail=em;S.otpType='signup';S.stage='verify';
+     await sb.auth.resend({type:'signup',email:em});
+     throw new Error('E-mail ainda não confirmado. Reenviamos o código de 6 dígitos.');
+    }
+    throw error;
+   }
    await loadVault(data.user);
    S.stage='app';S.admin=false;S.view='painel';
+  }catch(err){
+   warn(err.message||'E-mail ou senha incorretos.');
+  }finally{
+   S.busy=false;render();
+  }
+ }
+}
+
+async function verifyEmailCode(){
+ if(!sb)return warn('Supabase não configurado.');
+ const token=($('#otp').value||'').trim().toUpperCase();
+ if(token.length!==6)return warn('Digite o código completo de 6 caracteres (letras e números).');
+ S.busy=true;render();
+ try{
+  const {data,error}=await sb.auth.verifyOtp({
+   email:S.pendingEmail,
+   token,
+   type:S.otpType==='recovery'?'recovery':'signup'
+  });
+  if(error)throw error;
+  if(S.otpType==='recovery'){
+   S.stage='newpass';
+   warn('Código validado! Agora crie sua nova senha.');
+  }else if(data&&data.user){
+   await loadVault(data.user);
+   S.stage='app';S.admin=false;S.view='painel';
+   warn('E-mail confirmado com sucesso!');
   }
  }catch(err){
-  warn(err.message||'Erro ao autenticar. Verifique e-mail e senha.');
+  warn(err.message||'Código inválido ou expirado. Tente novamente.');
+ }finally{
+  S.busy=false;render();
+ }
+}
+
+async function resendVerificationCode(){
+ if(!sb||!S.pendingEmail)return;
+ S.busy=true;render();
+ try{
+  if(S.otpType==='recovery'){
+   const {error}=await sb.auth.resetPasswordForEmail(S.pendingEmail);
+   if(error)throw error;
+  }else{
+   const {error}=await sb.auth.resend({type:'signup',email:S.pendingEmail});
+   if(error)throw error;
+  }
+  warn(`Novo código enviado para ${S.pendingEmail}.`);
+ }catch(err){
+  warn(err.message||'Erro ao reenviar código.');
+ }finally{
+  S.busy=false;render();
+ }
+}
+
+async function sendRecoveryCode(){
+ if(!sb)return warn('Configure a chave SUPABASE_ANON_KEY primeiro.');
+ const em=($('#rec_em').value||'').trim().toLowerCase();
+ if(!em||!em.includes('@'))return warn('Digite o e-mail cadastrado.');
+ S.busy=true;render();
+ try{
+  const {error}=await sb.auth.resetPasswordForEmail(em);
+  if(error)throw error;
+  S.pendingEmail=em;
+  S.otpType='recovery';
+  S.stage='verify';
+  warn(`Enviamos um código de recuperação de 6 dígitos para ${em}.`);
+ }catch(err){
+  warn(err.message||'Não foi possível enviar o e-mail de recuperação.');
+ }finally{
+  S.busy=false;render();
+ }
+}
+
+async function saveNewPassword(){
+ if(!sb)return;
+ const p1=$('#npw').value||'';
+ const p2=$('#npw2').value||'';
+ if(p1.length<6)return warn('A nova senha deve ter no mínimo 6 caracteres.');
+ if(p1!==p2)return warn('As duas senhas não conferem.');
+ S.busy=true;render();
+ try{
+  const {data,error}=await sb.auth.updateUser({password:p1});
+  if(error)throw error;
+  if(data&&data.user){
+   await loadVault(data.user);
+   S.stage='app';S.admin=false;S.view='painel';
+   warn('Senha alterada com sucesso!');
+  }else{
+   S.stage='auth';S.tab='entrar';
+   warn('Senha atualizada! Faça login agora.');
+  }
+ }catch(err){
+  warn(err.message||'Erro ao salvar nova senha.');
  }finally{
   S.busy=false;render();
  }
@@ -459,16 +594,64 @@ async function logout(){
  render();
 }
 
-/* ---------- Telas ---------- */
+/* ---------- Telas de Autenticação ---------- */
 function auth(){
- if(S.stage==='verify')return `<div class="auth"><div class="card"><h1>Confirme seu e-mail</h1><p class="mut">Enviamos um link para ${E(S.email||'seu e-mail')}. Após confirmar, clique abaixo para entrar.</p>
- <button class="btn" onclick="set({stage:'auth',tab:'entrar'})">Ir para o Login</button></div></div>`;
+ if(!isKeyConfigured){
+  return `<div class="auth"><div class="card"><h1 class="num">Cofre</h1><div class="note"><b>Falta colar sua chave do Supabase:</b><br>Abra o Supabase → <b>Project Settings</b> → <b>API Keys</b>, copie a chave pública e cole na variável <code>SUPABASE_ANON_KEY</code> no arquivo <code>index.html</code>.</div>
+  <label>E-mail Administrador<input id="em" type="email" value="${E(S.email)}"></label>
+  <label>Senha Administrador<input id="pw" type="password"></label>
+  <button class="btn" style="width:100%" onclick="handleAuth()">Entrar como Administrador</button></div></div>`;
+ }
+
+ if(S.stage==='verify'){
+  return `<div class="auth"><div class="card"><h1>Confirme seu e-mail</h1>
+  <p class="mut">Enviamos um código de <b>6 dígitos (letras e números)</b> para <b>${E(S.pendingEmail)}</b>. Digite-o abaixo para validar que o e-mail é real:</p>
+  <label>Código de confirmação (6 caracteres)<input id="otp" class="code-in" maxlength="6" placeholder="A1B2C3"></label>
+  <button class="btn" style="width:100%" ${S.busy?'disabled':''} onclick="verifyEmailCode()">${S.busy?'Verificando...':'Confirmar código e entrar'}</button>
+  <div class="top" style="margin:14px 0 0"><button class="linkbtn" onclick="resendVerificationCode()">Reenviar código</button><button class="linkbtn" onclick="set({stage:'auth'})">Voltar</button></div></div></div>`;
+ }
+
+ if(S.stage==='forgot'){
+  return `<div class="auth"><div class="card"><h1>Recuperar senha</h1>
+  <p class="mut">Informe o e-mail da sua conta para enviarmos um código de 6 dígitos de redefinição.</p>
+  <label>E-mail cadastrado<input id="rec_em" type="email" value="${E(S.email)}" placeholder="voce@email.com"></label>
+  <button class="btn" style="width:100%" ${S.busy?'disabled':''} onclick="sendRecoveryCode()">${S.busy?'Enviando...':'Enviar código de recuperação'}</button>
+  <p style="margin:14px 0 0;text-align:center"><button class="linkbtn" onclick="set({stage:'auth',tab:'entrar'})">Voltar para o login</button></p></div></div>`;
+ }
+
+ if(S.stage==='newpass'){
+  return `<div class="auth"><div class="card"><h1>Criar nova senha</h1>
+  <p class="mut">Digite e confirme sua nova senha de acesso.</p>
+  <label>Nova senha (mínimo 6 caracteres)<input id="npw" type="password" placeholder="••••••"></label>
+  <label>Confirmar nova senha<input id="npw2" type="password" placeholder="••••••"></label>
+  <button class="btn" style="width:100%" ${S.busy?'disabled':''} onclick="saveNewPassword()">${S.busy?'Salvando...':'Salvar nova senha e entrar'}</button></div></div>`;
+ }
+
  return `<div class="auth"><div class="card"><h1 class="num">Cofre</h1><p class="mut">Controle real de PF e PJ em um só lugar.</p>
- <div class="top" style="margin-bottom:8px"><button class="btn sm ${S.tab==='entrar'?'':'alt'}" onclick="set({tab:'entrar'})">Entrar</button><button class="btn sm ${S.tab==='criar'?'':'alt'}" onclick="set({tab:'criar'})">Criar conta</button></div>
- <label>E-mail<input id="em" type="email" value="${E(S.email||'')}" placeholder="voce@email.com"></label>
- <label>Senha<input id="pw" type="password" placeholder="Sua senha"></label>
- <button class="btn" style="width:100%" ${S.busy?'disabled':''} onclick="S.email=$('#em').value;handleAuth()">${S.busy?'Aguarde...':(S.tab==='criar'?'Criar conta real':'Entrar')}</button>
- <p class="mut" style="margin:14px 0 0">Acesso administrador: use seu e-mail e senha de administrador no formulário acima.</p></div></div>`}
+ <div class="top" style="margin-bottom:12px">
+  <button class="btn sm ${S.tab==='entrar'?'':'alt'}" style="flex:1" onclick="set({tab:'entrar'})">Entrar</button>
+  <button class="btn sm ${S.tab==='criar'?'':'alt'}" style="flex:1" onclick="set({tab:'criar'})">Criar conta</button>
+ </div>
+ ${S.tab==='criar'?`
+  <div class="row">
+   <label>Nome<input id="fn" value="${E(S.fname)}" placeholder="Seu nome"></label>
+   <label>Sobrenome<input id="ln" value="${E(S.lname)}" placeholder="Seu sobrenome"></label>
+  </div>
+  <label>Idade<input id="ag" type="number" min="18" max="120" value="${E(S.age)}" placeholder="Ex.: 35"></label>
+ `:''}
+ <label>E-mail<input id="em" type="email" value="${E(S.email)}" placeholder="voce@email.com"></label>
+ <label>Senha<input id="pw" type="password" placeholder="Mínimo 6 caracteres"></label>
+ ${S.tab==='criar'?`
+  <label>Confirmar senha<input id="pw2" type="password" placeholder="Repita a senha"></label>
+ `:''}
+ <button class="btn" style="width:100%;margin-top:4px" ${S.busy?'disabled':''} onclick="handleAuth()">${S.busy?'Aguarde...':(S.tab==='criar'?'Criar conta e enviar código':'Entrar')}</button>
+ ${S.tab==='entrar'?`
+  <div style="text-align:center;margin-top:12px">
+   <button class="linkbtn" onclick="S.email=($('#em')?$('#em').value:'');set({stage:'forgot'})">Esqueci minha senha / Recuperar acesso</button>
+  </div>
+ `:''}
+ </div></div>`;
+}
 
 function painel(){
  const t=live(),rec=t.filter(x=>x.v>0),des=t.filter(x=>x.v<0);
@@ -477,7 +660,9 @@ function painel(){
  const by={};des.forEach(x=>by[x.cat]=(by[x.cat]||0)-x.v);
  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=rows[0]?rows[0][1]:1;
  const months=[...new Set(S.tx.map(x=>String(x.d||'').slice(0,7)).filter(Boolean))].sort().reverse();
- return `<div class="hero"><div><h2>Sua área financeira</h2><p>${E(S.user?S.user.email:'Você no comando de PF e PJ.')}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" onclick="openNL()">+ Novo lançamento</button><button class="btn" style="background:rgba(255,255,255,.15)" onclick="set({view:'up'})">Importar extrato PDF</button></div></div>
+ const meta=S.user&&S.user.user_metadata||{};
+ const displayUser=meta.first_name?`${meta.first_name} ${meta.last_name||''}`.trim():(S.user?S.user.email:'Você no comando de PF e PJ.');
+ return `<div class="hero"><div><h2>Olá, ${E(displayUser)}</h2><p>Você no comando de PF e PJ.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn amber" onclick="openNL()">+ Novo lançamento</button><button class="btn" style="background:rgba(255,255,255,.15)" onclick="set({view:'up'})">Importar extrato PDF</button></div></div>
  <div class="cards4"><button class="ic" onclick="set({view:'lanc'})"><span class="tg">Impostos</span><span class="t">Você pagou ${R(imp)} em impostos neste filtro</span></button>
  <button class="ic" onclick="set({view:'lanc'})"><span class="tg">Maior Gasto</span><span class="t">${rows[0]?`${E(rows[0][0])}: ${R(rows[0][1])}`:'Nenhum gasto neste filtro'}</span></button>
  <button class="ic" onclick="set({view:'up'})"><span class="tg">Conciliação</span><span class="t">${S.tx.filter(x=>x.dup).length} duplicata(s) anulada(s) automaticamente</span></button>
@@ -573,7 +758,7 @@ function radar(){
 function admin(){
  return `<div class="top"><h1>Painel Administrador · Usuários Cadastrados</h1><button class="btn alt sm" onclick="loadAdminUsers().then(render)">Atualizar lista</button></div>
  <div class="note">Visão administrativa restrita a metadados de conta. Os dados financeiros individuais de cada usuário permanecem isolados por RLS no Supabase.</div>
- <div class="card tw"><table><tr><th>ID</th><th>E-mail</th><th>Cadastro</th><th>Status</th><th class="r">Ações</th></tr>
+ <div class="card tw"><table><tr><th>ID</th><th>Usuário / E-mail</th><th>Cadastro</th><th>Status</th><th class="r">Ações</th></tr>
  ${S.users.length?S.users.map(u=>`<tr><td>${E(String(u.id).slice(0,8))}</td><td>${E(u.email)}</td><td>${fd(String(u.created_at||'').slice(0,10))}</td><td><span class="tags ${u.status==='ativo'?'':'red'}">${E(u.status||'ativo')}</span></td><td class="r">
  ${u.status!=='ativo'?`<button class="btn alt sm" onclick="setUserStatus('${E(u.id)}','ativo')">Ativar</button> `:''}
  ${u.status!=='bloqueado'?`<button class="btn warn sm" onclick="setUserStatus('${E(u.id)}','bloqueado')">Bloquear</button> `:''}
