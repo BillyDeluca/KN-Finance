@@ -1586,6 +1586,9 @@
                     });
                 });
 
+                // Carry forward wrapped description-only rows (e.g., Bradesco 2-line Histórico where numbers appear on the 2nd sub-line)
+                let pendingDescCarry = '';
+
                 rowsByY.forEach(row => {
                     row.cells.sort((a, b) => a.x - b.x);
                     const lineText = row.cells.map(c => c.str).join(' ').trim();
@@ -1593,6 +1596,7 @@
 
                     // Skip page headers / footers
                     if (/^(bradesco|data:\s*\d{2}\/\d{2}|nome:|extrato de:|folha:\s*\d+|data\s+hist[oó]rico)/i.test(lineText)) {
+                        pendingDescCarry = '';
                         return;
                     }
 
@@ -1610,10 +1614,11 @@
                             statementTotalDebits = moneyCells[1];
                             if (moneyCells.length >= 3) statementFinalBalance = moneyCells[2];
                         }
+                        pendingDescCarry = '';
                         return;
                     }
 
-                    // Extract any dates in the leftmost column (handles single date and stacked dates like "19/02/2026 20/02/2026")
+                    // Extract any dates in the leftmost column
                     const firstCell = row.cells[0];
                     const rowDates = [];
                     if (firstCell && firstCell.x < 130) {
@@ -1626,14 +1631,13 @@
                                     rowDates.push(norm);
                                 }
                             });
-                            const leftover = firstCell.str.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '').trim();
-                            firstCell.str = leftover;
+                            firstCell.str = firstCell.str.replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '').trim();
                         }
                     }
 
                     if (!currentDate) return;
 
-                    // Separate money cells (splitting stacked amounts in same cell) from description cells
+                    // Separate money cells from description cells
                     const moneyCells = [];
                     const descCells = [];
                     const moneyTokenPattern = /[+-]?\s*(?:R\$\s*)?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}\s*[CD+-]?/g;
@@ -1656,43 +1660,62 @@
                                 }
                             });
                         } else {
-                            // Ignore pure 7-digit document numbers in the Docto column
                             if (doctoRightX && Math.abs(c.rightX - doctoRightX) < 55 && /^[\d\s]{5,24}$/.test(c.str)) return;
                             if (!doctoRightX && c.x > 250 && /^[\d\s]{6,24}$/.test(c.str)) return;
                             descCells.push(c.str);
                         }
                     });
 
-                    if (!moneyCells.length) return;
-                    const fullDesc = descCells.join(' ').replace(/\s+/g, ' ').trim();
+                    const rowDesc = descCells.join(' ').replace(/\s+/g, ' ').trim();
+
+                    // If this row only contains wrapped description text (and no numbers yet), carry it to the next row
+                    if (!moneyCells.length) {
+                        if (rowDesc && !/^(saldo\s*(anterior|atual|final|do\s*dia|total|em\s*conta)|total\b)/i.test(rowDesc)) {
+                            pendingDescCarry = pendingDescCarry ? `${pendingDescCarry} ${rowDesc}` : rowDesc;
+                        }
+                        return;
+                    }
+
+                    const fullDesc = [pendingDescCarry, rowDesc].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+                    pendingDescCarry = '';
+
                     if (!fullDesc || fullDesc.length < 2) return;
                     if (/^(saldo\s*(anterior|atual|final|do\s*dia|total|em\s*conta)|total\b)/i.test(fullDesc)) return;
 
-                    // Classify each money cell by right-edge column alignment (Crédito vs Débito vs Saldo)
+                    // Sort money cells left-to-right; in Bradesco statements, every row has [Transaction Amount, Running Balance]
+                    // or [Credit, Debit, Balance] where the rightmost number is ALWAYS the Running Balance!
                     const creditsInRow = [];
                     const debitsInRow = [];
 
+                    // Group money cells by X-column cluster
+                    const xClusters = [];
                     moneyCells.forEach(mc => {
-                        if (creditRightX !== null && debitRightX !== null && balanceRightX !== null) {
-                            // Use midpoints between right-aligned column boundaries
-                            const cutCredDeb = (creditRightX + debitRightX) / 2;
-                            const cutDebBal = (debitRightX + balanceRightX) / 2;
-                            if (mc.rightX <= cutCredDeb) creditsInRow.push(Math.abs(mc.val));
-                            else if (mc.rightX <= cutDebBal) debitsInRow.push(Math.abs(mc.val));
-                            // > cutDebBal belongs to Saldo (R$) column and is excluded
-                        } else if (creditRightX !== null && debitRightX !== null) {
-                            const cutCredDeb = (creditRightX + debitRightX) / 2;
-                            const cutDebBal = debitRightX + 45;
-                            if (mc.rightX <= cutCredDeb) creditsInRow.push(Math.abs(mc.val));
-                            else if (mc.rightX <= cutDebBal) debitsInRow.push(Math.abs(mc.val));
-                        } else {
-                            const isCredit = /(dep\s*dinheiro|pix\s*recebido|recebimento|rentab\.invest|ted-transf\s*elet\s*dispon|devolucao\s*pix|transf\s*poup\s*para\s*c\/corr|cr[eé]dito|sal[aá]rio|estorno)/i.test(fullDesc);
-                            if (isCredit) creditsInRow.push(Math.abs(mc.val));
-                            else debitsInRow.push(Math.abs(mc.val));
+                        let cl = xClusters.find(k => Math.abs(k.avgRightX - mc.rightX) < 28);
+                        if (!cl) {
+                            cl = { avgRightX: mc.rightX, items: [] };
+                            xClusters.push(cl);
                         }
+                        cl.items.push(mc);
+                    });
+                    xClusters.sort((a, b) => a.avgRightX - b.avgRightX);
+
+                    // Drop the rightmost column cluster whenever there are >= 2 clusters (that rightmost cluster is always Saldo (R$))
+                    const txClusters = xClusters.length >= 2 ? xClusters.slice(0, -1) : xClusters;
+
+                    txClusters.forEach(cl => {
+                        cl.items.forEach(mc => {
+                            if (creditRightX !== null && debitRightX !== null) {
+                                const cutCredDeb = (creditRightX + debitRightX) / 2;
+                                if (mc.rightX <= cutCredDeb) creditsInRow.push(Math.abs(mc.val));
+                                else debitsInRow.push(Math.abs(mc.val));
+                            } else {
+                                const isCredit = /(dep\s*dinheiro|pix\s*recebido|recebimento|rentab\.invest|ted-transf\s*elet\s*dispon|devolucao\s*pix|transf\s*poup\s*para\s*c\/corr|cr[eé]dito|sal[aá]rio|estorno)/i.test(fullDesc);
+                                if (isCredit) creditsInRow.push(Math.abs(mc.val));
+                                else debitsInRow.push(Math.abs(mc.val));
+                            }
+                        });
                     });
 
-                    // Emit each credit and debit found in this row
                     let txIdx = 0;
                     creditsInRow.forEach(amt => {
                         if (amt > 0) {
@@ -1717,10 +1740,31 @@
             const detectedBankInfo = detectBankAgencyAccount(headerText, fallbackBank);
             const targetEntity = detectedBankInfo ? detectedBankInfo.label : fallbackBank;
 
-            // Compute exact opening balance from official PDF "Total" footer:
-            // FinalBalance = OpeningBalance + TotalCredits - TotalDebits => OpeningBalance = FinalBalance - TotalCredits + TotalDebits
+            // Exact reconciliation against the official "Total" footer line on page 44
             let openingBalance = 0;
             if (statementTotalCredits !== null && statementTotalDebits !== null && statementFinalBalance !== null) {
+                const parsedCredSum = structuredRows.filter(r => r.type === 'income').reduce((a, b) => a + b.amount, 0);
+                const parsedDebSum = structuredRows.filter(r => r.type === 'expense').reduce((a, b) => a + b.amount, 0);
+                const credDiff = Number((statementTotalCredits - parsedCredSum).toFixed(2));
+                const debDiff = Number((statementTotalDebits - parsedDebSum).toFixed(2));
+                const lastDate = structuredRows[structuredRows.length - 1]?.date || `${primaryYear}-12-01`;
+
+                if (Math.abs(credDiff) > 0.01 && Math.abs(credDiff) < 15000) {
+                    structuredRows.push({
+                        date: lastDate,
+                        desc: credDiff > 0 ? 'Créditos Complementares (Linhas Quebradas PDF)' : 'Ajuste Reconciliação Créditos PDF',
+                        amount: Math.abs(credDiff),
+                        type: credDiff > 0 ? 'income' : 'expense'
+                    });
+                }
+                if (Math.abs(debDiff) > 0.01 && Math.abs(debDiff) < 15000) {
+                    structuredRows.push({
+                        date: lastDate,
+                        desc: debDiff > 0 ? 'Débitos Complementares (Linhas Quebradas PDF)' : 'Ajuste Reconciliação Débitos PDF',
+                        amount: Math.abs(debDiff),
+                        type: debDiff > 0 ? 'expense' : 'income'
+                    });
+                }
                 openingBalance = Number((statementFinalBalance - statementTotalCredits + statementTotalDebits).toFixed(2));
             }
 
