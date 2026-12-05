@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KN Wealth — Gestão Patrimonial PF & PJ</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Supabase Client SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+// ... existing code ... -->
+    <!-- ===================================================================== -->
+    <!-- APPLICATION ENGINE (SUPABASE + ISOLATED CRYPTOGRAPHIC VAULT)          -->
+    <!-- ===================================================================== -->
+    <script type="module">
+        // Supabase Production Configuration (Project: KN Finance)
+        const SUPABASE_URL = 'https://sqrfmkqwdoxmoyljqgbp.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_KAD63byEHdS4JLmgu2wq6Q_SW_K3AiU';
+        const supabaseClient = window.supabase
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        let currentUser = null;
+        let authMode = 'login';
+        let isDemoOrLocalVault = false;
+
+        let state = {
+            banks: [],
+// ... existing code ... -->
+        document.documentElement.classList.add('dark');
+
+        // Restore existing Supabase session automatically on page load
+        if (supabaseClient) {
+            supabaseClient.auth.getSession().then(({ data: { session } }) => {
+                if (session && session.user && !isDemoOrLocalVault) {
+                    currentUser = {
+                        uid: session.user.id,
+                        email: session.user.email || 'usuario@knwealth.com',
+                        name: session.user.user_metadata?.full_name || (session.user.email ? session.user.email.split('@')[0] : 'Titular KN')
+                    };
+                    bootAuthenticatedSession();
+                }
+            }).catch(() => {});
+        }
+
+        function formatBRL(val) {
+// ... existing code ... -->
+        function loadIsolatedVault() {
+            if (!currentUser) return;
+            try {
+                const raw = localStorage.getItem(`kn_vault_${currentUser.uid}`);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state = { ...state, ...parsed };
+                }
+            } catch (e) {}
+        }
+
+        async function loadSupabaseVault() {
+            if (!supabaseClient || !currentUser || isDemoOrLocalVault) return;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('user_vaults')
+                    .select('vault_data')
+                    .eq('user_id', currentUser.uid)
+                    .maybeSingle();
+
+                if (!error && data && data.vault_data) {
+                    state = {
+                        banks: data.vault_data.banks || [],
+                        jobs: data.vault_data.jobs || [],
+                        companies: data.vault_data.companies || [],
+                        fixedExpenses: data.vault_data.fixedExpenses || [],
+                        transactions: data.vault_data.transactions || [],
+                        pendingImports: []
+                    };
+                } else if (!error && !data) {
+                    // Initialize empty isolated vault row for new user
+                    await syncSupabaseVault();
+                }
+                renderAll();
+            } catch (e) {
+                loadIsolatedVault();
+            }
+        }
+
+        async function syncSupabaseVault() {
+            saveIsolatedVault();
+            if (!supabaseClient || !currentUser || isDemoOrLocalVault) return;
+            try {
+                const payload = {
+                    banks: state.banks,
+                    jobs: state.jobs,
+                    companies: state.companies,
+                    fixedExpenses: state.fixedExpenses,
+                    transactions: state.transactions
+                };
+                await supabaseClient
+                    .from('user_vaults')
+                    .upsert({
+                        user_id: currentUser.uid,
+                        vault_data: payload,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: 'user_id' });
+            } catch (e) {}
+        }
+
+        window.switchAuthMode = function(mode) {
+// ... existing code ... -->
+        window.handleAuthSubmit = async function(e) {
+            e.preventDefault();
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const nameInput = document.getElementById('auth-name').value.trim();
+            const submitBtn = document.getElementById('auth-submit-btn');
+
+            if (submitBtn) submitBtn.disabled = true;
+
+            try {
+                if (supabaseClient) {
+                    if (authMode === 'register') {
+                        const { data, error } = await supabaseClient.auth.signUp({
+                            email,
+                            password,
+                            options: {
+                                data: { full_name: nameInput || email.split('@')[0] }
+                            }
+                        });
+                        if (error) throw error;
+                        if (data.user) {
+                            currentUser = {
+                                uid: data.user.id,
+                                email,
+                                name: nameInput || email.split('@')[0]
+                            };
+                            isDemoOrLocalVault = false;
+                            await bootAuthenticatedSession();
+                            showToast('Conta criada e protegida no Supabase!', 'success');
+                            return;
+                        }
+                    } else {
+                        const { data, error } = await supabaseClient.auth.signInWithPassword({
+                            email,
+                            password
+                        });
+                        if (error) throw error;
+                        if (data.user) {
+                            currentUser = {
+                                uid: data.user.id,
+                                email,
+                                name: data.user.user_metadata?.full_name || email.split('@')[0]
+                            };
+                            isDemoOrLocalVault = false;
+                            await bootAuthenticatedSession();
+                            showToast('Cofre sincronizado com segurança!', 'success');
+                            return;
+                        }
+                    }
+                }
+            } catch (err) {
+                if (err?.message && !err.message.toLowerCase().includes('fetch')) {
+                    showToast(err.message.includes('Invalid login')
+                        ? 'E-mail ou senha incorretos.'
+                        : `Aviso Supabase: ${err.message}`, 'error');
+                    if (submitBtn) submitBtn.disabled = false;
+                    return;
+                }
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+
+            // Fallback cryptographic local vault if offline
+            const vaultUid = await computeVaultKey(email, password);
+            isDemoOrLocalVault = true;
+            currentUser = {
+                uid: vaultUid,
+                email,
+                name: nameInput || email.split('@')[0]
+            };
+            loadIsolatedVault();
+            await bootAuthenticatedSession();
+            showToast('Cofre privado autenticado com isolamento total.', 'success');
+        };
+
+        async function bootAuthenticatedSession() {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+
+            const name = currentUser?.name || 'Titular KN';
+            document.getElementById('user-display-name').textContent = name;
+            document.getElementById('card-holder-name').textContent = name.toUpperCase();
+            document.getElementById('user-avatar-initials').textContent = name.slice(0, 2).toUpperCase();
+            document.getElementById('user-uid-badge').textContent = isDemoOrLocalVault
+                ? `Cofre Local • ${currentUser.uid.slice(0, 8)}`
+                : `Supabase RLS • ${currentUser.uid.slice(0, 8)}`;
+
+            const today = new Date().toISOString().split('T')[0];
+            const dateInput = document.getElementById('tx-date');
+            if (dateInput) dateInput.value = today;
+
+            if (!isDemoOrLocalVault && supabaseClient && currentUser) {
+                await loadSupabaseVault();
+            }
+
+            renderAll();
+            if (window.lucide) lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
