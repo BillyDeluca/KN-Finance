@@ -1555,16 +1555,17 @@
                         row = { y, cells: [] };
                         rowsByY.push(row);
                     }
-                    row.cells.push({ x, y, str });
+                    const w = item.width || (str.length * 4.5);
+                    row.cells.push({ x, y, w, rightX: x + w, str });
                 });
 
                 rowsByY.sort((a, b) => b.y - a.y);
 
-                // Detect column X-centers from table header row (Data | Histórico | Docto. | Crédito | Débito | Saldo)
-                let creditColX = null;
-                let debitColX = null;
-                let balanceColX = null;
-                let doctoColX = null;
+                // Detect column right-edges from table header row (Data | Histórico | Docto. | Crédito | Débito | Saldo)
+                let creditRightX = null;
+                let debitRightX = null;
+                let balanceRightX = null;
+                let doctoRightX = null;
 
                 rowsByY.forEach(row => {
                     row.cells.sort((a, b) => a.x - b.x);
@@ -1578,10 +1579,10 @@
 
                     row.cells.forEach(c => {
                         const low = c.str.toLowerCase();
-                        if (/^docto/.test(low)) doctoColX = c.x;
-                        if (/cr[eé]dito/.test(low)) creditColX = c.x;
-                        if (/d[eé]bito/.test(low)) debitColX = c.x;
-                        if (/^saldo/.test(low)) balanceColX = c.x;
+                        if (/^docto/.test(low)) doctoRightX = c.rightX;
+                        if (/cr[eé]dito/.test(low)) creditRightX = c.rightX;
+                        if (/d[eé]bito/.test(low)) debitRightX = c.rightX;
+                        if (/^saldo/.test(low)) balanceRightX = c.rightX;
                     });
                 });
 
@@ -1597,18 +1598,22 @@
 
                     // Capture official "Total" footer line on the last page (e.g., Total | 198.675,81 | 195.923,65 | 49,68)
                     if (/^total\b/i.test(lineText)) {
-                        const moneyCells = row.cells
-                            .filter(c => isExactMoneyString(c.str))
-                            .map(c => ({ x: c.x, val: Math.abs(parseBrazilianCurrency(c.str)) }));
+                        const moneyCells = [];
+                        row.cells.forEach(c => {
+                            const matches = c.str.match(/[+-]?\s*(?:R\$\s*)?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}\s*[CD+-]?/g);
+                            if (matches) {
+                                matches.forEach(m => moneyCells.push(Math.abs(parseBrazilianCurrency(m))));
+                            }
+                        });
                         if (moneyCells.length >= 2) {
-                            statementTotalCredits = moneyCells[0].val;
-                            statementTotalDebits = moneyCells[1].val;
-                            if (moneyCells.length >= 3) statementFinalBalance = moneyCells[2].val;
+                            statementTotalCredits = moneyCells[0];
+                            statementTotalDebits = moneyCells[1];
+                            if (moneyCells.length >= 3) statementFinalBalance = moneyCells[2];
                         }
                         return;
                     }
 
-                    // Extract any dates in the leftmost column (handles both single date and stacked dates like "19/02/2026 20/02/2026")
+                    // Extract any dates in the leftmost column (handles single date and stacked dates like "19/02/2026 20/02/2026")
                     const firstCell = row.cells[0];
                     const rowDates = [];
                     if (firstCell && firstCell.x < 130) {
@@ -1628,18 +1633,32 @@
 
                     if (!currentDate) return;
 
-                    // Separate money cells from description cells using X coordinates
+                    // Separate money cells (splitting stacked amounts in same cell) from description cells
                     const moneyCells = [];
                     const descCells = [];
+                    const moneyTokenPattern = /[+-]?\s*(?:R\$\s*)?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}\s*[CD+-]?/g;
 
                     row.cells.forEach(c => {
                         if (!c.str) return;
-                        if (isExactMoneyString(c.str)) {
-                            moneyCells.push({ x: c.x, raw: c.str, val: parseBrazilianCurrency(c.str) });
+                        const stripped = c.str.replace(moneyTokenPattern, '').trim();
+                        const moneyMatches = c.str.match(moneyTokenPattern);
+                        if (moneyMatches && moneyMatches.length > 0 && stripped.length === 0) {
+                            moneyMatches.forEach((mStr, mIdx) => {
+                                const val = parseBrazilianCurrency(mStr);
+                                if (!isNaN(val) && val !== 0) {
+                                    moneyCells.push({
+                                        x: c.x,
+                                        rightX: c.rightX,
+                                        subIndex: mIdx,
+                                        raw: mStr,
+                                        val
+                                    });
+                                }
+                            });
                         } else {
                             // Ignore pure 7-digit document numbers in the Docto column
-                            if (doctoColX && Math.abs(c.x - doctoColX) < 48 && /^[\d\s]{5,18}$/.test(c.str)) return;
-                            if (!doctoColX && c.x > 260 && /^[\d\s]{6,18}$/.test(c.str)) return;
+                            if (doctoRightX && Math.abs(c.rightX - doctoRightX) < 55 && /^[\d\s]{5,24}$/.test(c.str)) return;
+                            if (!doctoRightX && c.x > 250 && /^[\d\s]{6,24}$/.test(c.str)) return;
                             descCells.push(c.str);
                         }
                     });
@@ -1649,24 +1668,23 @@
                     if (!fullDesc || fullDesc.length < 2) return;
                     if (/^(saldo\s*(anterior|atual|final|do\s*dia|total|em\s*conta)|total\b)/i.test(fullDesc)) return;
 
-                    // Classify each money cell by nearest column X-center (Crédito vs Débito vs Saldo)
+                    // Classify each money cell by right-edge column alignment (Crédito vs Débito vs Saldo)
                     const creditsInRow = [];
                     const debitsInRow = [];
 
                     moneyCells.forEach(mc => {
-                        if (creditColX !== null && debitColX !== null && balanceColX !== null) {
-                            const distCred = Math.abs(mc.x - creditColX);
-                            const distDeb = Math.abs(mc.x - debitColX);
-                            const distBal = Math.abs(mc.x - balanceColX);
-                            const minDist = Math.min(distCred, distDeb, distBal);
-                            if (minDist === distCred) creditsInRow.push(Math.abs(mc.val));
-                            else if (minDist === distDeb) debitsInRow.push(Math.abs(mc.val));
-                            // distBal is ignored (running balance column)
-                        } else if (creditColX !== null && debitColX !== null) {
-                            const midCredDeb = (creditColX + debitColX) / 2;
-                            const midDebBal = debitColX + 60;
-                            if (mc.x < midCredDeb) creditsInRow.push(Math.abs(mc.val));
-                            else if (mc.x < midDebBal) debitsInRow.push(Math.abs(mc.val));
+                        if (creditRightX !== null && debitRightX !== null && balanceRightX !== null) {
+                            // Use midpoints between right-aligned column boundaries
+                            const cutCredDeb = (creditRightX + debitRightX) / 2;
+                            const cutDebBal = (debitRightX + balanceRightX) / 2;
+                            if (mc.rightX <= cutCredDeb) creditsInRow.push(Math.abs(mc.val));
+                            else if (mc.rightX <= cutDebBal) debitsInRow.push(Math.abs(mc.val));
+                            // > cutDebBal belongs to Saldo (R$) column and is excluded
+                        } else if (creditRightX !== null && debitRightX !== null) {
+                            const cutCredDeb = (creditRightX + debitRightX) / 2;
+                            const cutDebBal = debitRightX + 45;
+                            if (mc.rightX <= cutCredDeb) creditsInRow.push(Math.abs(mc.val));
+                            else if (mc.rightX <= cutDebBal) debitsInRow.push(Math.abs(mc.val));
                         } else {
                             const isCredit = /(dep\s*dinheiro|pix\s*recebido|recebimento|rentab\.invest|ted-transf\s*elet\s*dispon|devolucao\s*pix|transf\s*poup\s*para\s*c\/corr|cr[eé]dito|sal[aá]rio|estorno)/i.test(fullDesc);
                             if (isCredit) creditsInRow.push(Math.abs(mc.val));
@@ -1674,7 +1692,7 @@
                         }
                     });
 
-                    // Emit each credit and debit found in this row (handles stacked multi-transaction rows cleanly!)
+                    // Emit each credit and debit found in this row
                     let txIdx = 0;
                     creditsInRow.forEach(amt => {
                         if (amt > 0) {
@@ -2443,6 +2461,8 @@
             state.pendingBankInfo = null;
             state.pendingOpeningBalance = 0;
             renderPendingImports();
+            const filterMonthEl = document.getElementById('filter-month');
+            if (filterMonthEl) filterMonthEl.value = 'ALL';
             await syncSupabaseVault();
             renderAll();
             showToast(`${registeredMonths.size} mês(es) registrados no extrato!${registeredBankMsg}`, 'success');
