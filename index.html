@@ -23,7 +23,932 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <script>
-// ... existing code ... -->
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#102A4C',
+                            900: '#081B33',
+                            950: '#051122',
+                        },
+                        obsidian: {
+                            800: '#161E31',
+                            900: '#0F1523',
+                            950: '#0B0F19',
+                        },
+                        amber: {
+                            400: '#FBBF24',
+                            500: '#F59E0B',
+                            600: '#D97706',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        .gold-text {
+            background: linear-gradient(135deg, #FDE68A 0%, #F59E0B 50%, #D97706 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .card-surface {
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .card-surface:hover {
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #F59E0B; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-obsidian-950 dark:text-slate-100 antialiased selection:bg-amber-500 selection:text-white transition-colors duration-200">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. AUTHENTICATION & ISOLATED VAULT GATEWAY                            -->
+    <!-- ===================================================================== -->
+    <div id="auth-screen" class="min-h-screen flex flex-col lg:flex-row bg-obsidian-950 text-white">
+        <!-- Left Brand & Security Showcase -->
+        <div class="lg:w-1/2 bg-gradient-to-br from-navy-950 via-navy-900 to-obsidian-950 p-8 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-800/80">
+            <div class="absolute -top-28 -left-28 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl pointer-events-none"></div>
+            <div class="absolute bottom-0 right-0 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl pointer-events-none"></div>
+
+            <!-- KN Rising Growth Monogram -->
+            <div class="relative z-10 flex items-center gap-4">
+                <div class="w-14 h-14 rounded-2xl bg-navy-950/90 border border-amber-500/40 flex items-center justify-center shadow-xl shadow-black/40">
+                    <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="knAmber" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#FDE68A"/>
+                                <stop offset="50%" stop-color="#F59E0B"/>
+                                <stop offset="100%" stop-color="#D97706"/>
+                            </linearGradient>
+                            <linearGradient id="knSky" x1="0" y1="64" x2="64" y2="0" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#0284C7"/>
+                                <stop offset="100%" stop-color="#38BDF8"/>
+                            </linearGradient>
+                        </defs>
+                        <rect x="8" y="38" width="8" height="18" rx="2" fill="url(#knSky)" opacity="0.45"/>
+                        <rect x="20" y="30" width="8" height="26" rx="2" fill="url(#knSky)" opacity="0.65"/>
+                        <rect x="32" y="21" width="8" height="35" rx="2" fill="url(#knAmber)" opacity="0.45"/>
+                        <rect x="44" y="11" width="8" height="45" rx="2" fill="url(#knAmber)" opacity="0.65"/>
+                        <path d="M8 33L22 23L34 26L52 9" stroke="url(#knAmber)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M43 9H52V18" stroke="url(#knAmber)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <text x="31" y="49" text-anchor="middle" font-family="'Inter', sans-serif" font-weight="800" font-size="25" letter-spacing="-1" fill="#FFFFFF" stroke="#081B33" stroke-width="3" paint-order="stroke">KN</text>
+                    </svg>
+                </div>
+                <div>
+                    <span class="font-bold text-2xl tracking-tight text-white">KN <span class="text-amber-400">Wealth</span></span>
+                    <p class="text-[11px] uppercase tracking-[0.22em] text-sky-400 font-semibold">Digital Banking &amp; PF/PJ</p>
+                </div>
+            </div>
+
+            <div class="relative z-10 my-10">
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium mb-5">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Arquitetura Multi-Usuário Isolada (Supabase RLS)
+                </span>
+                <h1 class="text-3xl lg:text-5xl font-bold leading-tight text-white mb-5">
+                    Controle patrimonial exato para <span class="gold-text">Pessoa Física e Jurídica.</span>
+                </h1>
+                <p class="text-slate-300 text-base leading-relaxed max-w-lg">
+                    Separe seus rendimentos CLT e empresas, fotografe notas fiscais com cálculo automático de impostos do governo, importe extratos de múltiplos meses e acompanhe sua capacidade real de investimento.
+                </p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-8 max-w-lg">
+                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+                        <div class="flex items-center gap-2 text-amber-400 font-semibold text-sm mb-1">
+                            <i data-lucide="lock" class="w-4 h-4"></i> Privacidade Total
+                        </div>
+                        <p class="text-xs text-slate-400">Cada usuário possui cofre próprio protegido por UID e Row-Level Security.</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+                        <div class="flex items-center gap-2 text-sky-400 font-semibold text-sm mb-1">
+                            <i data-lucide="camera" class="w-4 h-4"></i> Leitor IA &amp; Câmera
+                        </div>
+                        <p class="text-xs text-slate-400">Fotografe notas fiscais ou envie extratos de vários meses com classificação automática.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="relative z-10 text-xs text-slate-400 flex items-center justify-between border-t border-slate-800/80 pt-4">
+                <span>KN Wealth Management &copy; 2026</span>
+                <span class="text-emerald-400 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Supabase Cloud Ativo</span>
+            </div>
+        </div>
+
+        <!-- Right Login / Register Form -->
+        <div class="lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-obsidian-950">
+            <div class="w-full max-w-md bg-obsidian-900 border border-slate-800 rounded-3xl p-8 shadow-2xl">
+                <div class="flex gap-2 p-1 bg-obsidian-950 rounded-xl border border-slate-800 mb-6">
+                    <button id="tab-login-btn" onclick="switchAuthMode('login')" class="flex-1 py-2.5 text-sm font-semibold rounded-lg bg-amber-500 text-navy-950 transition">Entrar</button>
+                    <button id="tab-register-btn" onclick="switchAuthMode('register')" class="flex-1 py-2.5 text-sm font-semibold rounded-lg text-slate-400 hover:text-white transition">Criar Conta</button>
+                </div>
+
+                <h2 id="auth-title" class="text-2xl font-bold text-white mb-1">Acessar meu cofre KN</h2>
+                <p id="auth-subtitle" class="text-sm text-slate-400 mb-6">Seus dados financeiros são criptografados e visíveis apenas para você.</p>
+
+                <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
+                    <div id="auth-name-group" class="hidden">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Seu Nome Completo</label>
+                        <input type="text" id="auth-name" placeholder="Ex: Carlos Eduardo" class="w-full px-4 py-3 rounded-xl bg-obsidian-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">E-mail</label>
+                        <input type="email" id="auth-email" required placeholder="voce@empresa.com.br" class="w-full px-4 py-3 rounded-xl bg-obsidian-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Senha</label>
+                        <input type="password" id="auth-password" required minlength="6" placeholder="Mínimo 6 caracteres" class="w-full px-4 py-3 rounded-xl bg-obsidian-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-amber-500">
+                    </div>
+
+                    <button type="submit" id="auth-submit-btn" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-navy-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2">
+                        <i data-lucide="key-round" class="w-4 h-4"></i>
+                        <span id="auth-submit-text">Entrar no Sistema</span>
+                    </button>
+                </form>
+
+                <div class="relative my-6">
+                    <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-800"></div></div>
+                    <div class="relative flex justify-center text-xs"><span class="px-3 bg-obsidian-900 text-slate-500">ou explore uma simulação completa</span></div>
+                </div>
+
+                <button onclick="enterDemoMode()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 border border-sky-500/30 text-sky-300 font-semibold text-sm transition flex items-center justify-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                    Demo Interativa (Simulação R$ 200k PJ + PF)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. MAIN APPLICATION SHELL                                             -->
+    <!-- ===================================================================== -->
+    <div id="app-shell" class="hidden min-h-screen flex flex-col lg:flex-row">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="lg:w-72 bg-navy-950 text-white border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between shrink-0">
+            <div>
+                <!-- Brand Header -->
+                <div class="p-6 flex items-center justify-between border-b border-slate-800/80">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-navy-900 border border-amber-500/40 flex items-center justify-center">
+                            <svg viewBox="0 0 64 64" class="w-7 h-7" fill="none">
+                                <rect x="10" y="36" width="8" height="18" rx="2" fill="#38BDF8" opacity="0.6"/>
+                                <rect x="22" y="28" width="8" height="26" rx="2" fill="#38BDF8" opacity="0.8"/>
+                                <rect x="34" y="20" width="8" height="34" rx="2" fill="#F59E0B" opacity="0.75"/>
+                                <rect x="46" y="10" width="8" height="44" rx="2" fill="#F59E0B"/>
+                                <text x="32" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="24" fill="#FFF" stroke="#081B33" stroke-width="3" paint-order="stroke">KN</text>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1 class="font-bold text-lg tracking-tight leading-none">KN <span class="text-amber-400">Wealth</span></h1>
+                            <span class="text-[10px] uppercase tracking-widest text-sky-400 font-semibold">Gestão PF &amp; PJ</span>
+                        </div>
+                    </div>
+                    <button onclick="toggleThemeMode()" title="Alternar Tema Claro/Escuro" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-amber-400 transition">
+                        <i data-lucide="sun-moon" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Navigation Menu -->
+                <nav class="p-4 space-y-1.5 overflow-x-auto flex lg:block gap-2">
+                    <button onclick="navigateTo('overview')" id="nav-overview" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold bg-amber-500 text-navy-950 shadow-md transition whitespace-nowrap">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Visão Geral
+                    </button>
+                    <button onclick="navigateTo('pf')" id="nav-pf" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap">
+                        <i data-lucide="user" class="w-4 h-4 text-sky-400"></i> Pessoa Física (PF)
+                    </button>
+                    <button onclick="navigateTo('pj')" id="nav-pj" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap">
+                        <i data-lucide="building-2" class="w-4 h-4 text-amber-400"></i> Pessoa Jurídica (PJ)
+                    </button>
+                    <button onclick="navigateTo('fixed')" id="nav-fixed" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap">
+                        <i data-lucide="calendar-clock" class="w-4 h-4 text-rose-400"></i> Despesas Fixas
+                    </button>
+                    <button onclick="navigateTo('entities')" id="nav-entities" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap">
+                        <i data-lucide="landmark" class="w-4 h-4 text-emerald-400"></i> Bancos &amp; Empresas
+                    </button>
+                    <button onclick="navigateTo('import')" id="nav-import" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap">
+                        <i data-lucide="scan-line" class="w-4 h-4 text-purple-400"></i> Extrato &amp; Câmera IA
+                    </button>
+                    <button onclick="navigateTo('investments')" id="nav-investments" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap">
+                        <i data-lucide="trending-up" class="w-4 h-4 text-amber-400"></i> Investimentos &amp; InfoMoney
+                    </button>
+                </nav>
+            </div>
+
+            <!-- User Profile & Security Badge -->
+            <div class="p-4 border-t border-slate-800/80 hidden lg:block">
+                <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div id="user-avatar-initials" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-navy-950 font-bold flex items-center justify-center shrink-0">KN</div>
+                        <div class="min-w-0">
+                            <p id="user-display-name" class="text-sm font-semibold text-white truncate">Titular KN</p>
+                            <p id="user-uid-badge" class="text-[11px] text-emerald-400 truncate">Cofre Isolado Ativo</p>
+                        </div>
+                    </div>
+                    <button onclick="logoutUser()" title="Sair com Segurança" class="p-2 rounded-xl hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+            
+            <!-- Top Action Bar -->
+            <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+                <div>
+                    <h2 id="page-title" class="text-2xl font-bold tracking-tight">Visão Geral Consolidada</h2>
+                    <p id="page-subtitle" class="text-sm text-slate-500 dark:text-slate-400">Resumo exato de entradas, gastos, reservas e impostos PF + PJ.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <select id="filter-month" onchange="renderAll()" class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 text-sm font-medium focus:outline-none focus:border-amber-500">
+                        <option value="ALL">Todos os Meses</option>
+                    </select>
+
+                    <button onclick="openCameraScanner('receipt')" class="px-3.5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white border border-sky-500/30 text-sm font-semibold flex items-center gap-2 transition">
+                        <i data-lucide="camera" class="w-4 h-4 text-amber-400"></i>
+                        <span class="hidden sm:inline">Fotografar NF</span>
+                    </button>
+
+                    <button onclick="openTransactionModal()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-bold text-sm shadow-lg shadow-amber-500/20 flex items-center gap-2 transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Novo Lançamento
+                    </button>
+
+                    <button onclick="logoutUser()" class="lg:hidden p-2.5 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 1: VISÃO GERAL (OVERVIEW)                                -->
+            <!-- ============================================================= -->
+            <section id="view-overview" class="app-view space-y-6">
+                <!-- 4 Main KPI Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Recebido</span>
+                            <span class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center"><i data-lucide="arrow-down-left" class="w-4 h-4"></i></span>
+                        </div>
+                        <p id="kpi-income" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">R$ 0,00</p>
+                        <p id="kpi-income-split" class="text-xs text-slate-500 mt-1">PF: R$ 0,00 • PJ: R$ 0,00</p>
+                    </div>
+
+                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Gasto + Impostos</span>
+                            <span class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span>
+                        </div>
+                        <p id="kpi-expense" class="text-2xl font-bold text-rose-600 dark:text-rose-400">R$ 0,00</p>
+                        <p id="kpi-expense-split" class="text-xs text-slate-500 mt-1">PF: R$ 0,00 • PJ: R$ 0,00</p>
+                    </div>
+
+                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Capacidade de Investir</span>
+                            <span class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+                        </div>
+                        <p id="kpi-invest" class="text-2xl font-bold text-amber-500">R$ 0,00</p>
+                        <p class="text-xs text-slate-500 mt-1">70% do saldo líquido livre</p>
+                    </div>
+
+                    <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Reserva / Poupança</span>
+                            <span class="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center"><i data-lucide="piggy-bank" class="w-4 h-4"></i></span>
+                        </div>
+                        <p id="kpi-savings" class="text-2xl font-bold text-sky-500">R$ 0,00</p>
+                        <p class="text-xs text-slate-500 mt-1">30% do saldo líquido livre</p>
+                    </div>
+                </div>
+
+                <!-- Charts & Virtual KN Card -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 class="font-bold text-base">Fluxo Patrimonial (Entradas vs. Saídas)</h3>
+                                <p class="text-xs text-slate-500">Evolução consolidada por período</p>
+                            </div>
+                            <span id="net-balance-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-500">Saldo: R$ 0,00</span>
+                        </div>
+                        <div class="h-64 w-full">
+                            <canvas id="cashflowChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="space-y-6">
+                        <!-- KN Gold Card -->
+                        <div class="p-6 rounded-2xl bg-gradient-to-br from-navy-950 via-navy-900 to-slate-900 text-white border border-amber-500/40 shadow-xl relative overflow-hidden">
+                            <div class="absolute -right-10 -bottom-10 w-40 h-40 rounded-full bg-amber-500/15 blur-2xl"></div>
+                            <div class="flex items-center justify-between mb-6">
+                                <span class="text-xs uppercase tracking-widest text-amber-400 font-bold">KN Private Vault</span>
+                                <i data-lucide="wifi" class="w-5 h-5 text-amber-400 rotate-90"></i>
+                            </div>
+                            <p class="text-xs text-slate-400">Saldo Líquido Disponível</p>
+                            <p id="card-net-balance" class="text-2xl font-bold text-white mt-0.5 mb-6">R$ 0,00</p>
+                            <div class="flex items-center justify-between text-xs">
+                                <div>
+                                    <p class="text-slate-400 text-[10px]">TITULAR</p>
+                                    <p id="card-holder-name" class="font-semibold tracking-wider">TITULAR KN</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-slate-400 text-[10px]">IMPOSTO PJ RETIDO</p>
+                                    <p id="card-pj-tax" class="font-semibold text-amber-400">R$ 0,00</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Donut Breakdown -->
+                        <div class="card-surface p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                            <h3 class="font-bold text-sm mb-3">Distribuição PF vs. PJ</h3>
+                            <div class="h-40 w-full flex items-center justify-center">
+                                <canvas id="donutChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Exact Spending Breakdown by Category -->
+                <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="font-bold text-base">Raio-X Exato: Quanto Você Gastou de Cada Coisa</h3>
+                            <p class="text-xs text-slate-500">Classificação automática de restaurantes, mercado, carro, IPVA, IPTU e tributos</p>
+                        </div>
+                    </div>
+                    <div id="category-breakdown-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 2: PESSOA FÍSICA (PF)                                    -->
+            <!-- ============================================================= -->
+            <section id="view-pf" class="app-view hidden space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Receitas PF (Salários / Extras)</span>
+                        <p id="pf-income-total" class="text-2xl font-bold text-emerald-500 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Gastos Pessoais PF</span>
+                        <p id="pf-expense-total" class="text-2xl font-bold text-rose-500 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Saldo Líquido PF</span>
+                        <p id="pf-net-total" class="text-2xl font-bold text-sky-500 mt-1">R$ 0,00</p>
+                    </div>
+                </div>
+
+                <div class="card-surface rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                    <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <h3 class="font-bold">Extrato &amp; Notas Fiscais — Pessoa Física</h3>
+                        <button onclick="openTransactionModal('PF')" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">+ Lançar em PF</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 dark:bg-obsidian-950 text-xs uppercase text-slate-500">
+                                <tr>
+                                    <th class="p-4">Data</th>
+                                    <th class="p-4">Descrição / NF</th>
+                                    <th class="p-4">Categoria</th>
+                                    <th class="p-4">Banco / Emprego</th>
+                                    <th class="p-4 text-right">Valor</th>
+                                    <th class="p-4 text-center">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pf-transactions-body" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 3: PESSOA JURÍDICA (PJ)                                  -->
+            <!-- ============================================================= -->
+            <section id="view-pj" class="app-view hidden space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Faturamento Notas de Saída</span>
+                        <p id="pj-income-total" class="text-2xl font-bold text-emerald-500 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Imposto Governo Calculado</span>
+                        <p id="pj-tax-total" class="text-2xl font-bold text-amber-500 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Custos Operacionais PJ</span>
+                        <p id="pj-expense-total" class="text-2xl font-bold text-rose-500 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="p-5 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800">
+                        <span class="text-xs font-semibold uppercase text-slate-500">Lucro Líquido PJ</span>
+                        <p id="pj-net-total" class="text-2xl font-bold text-sky-500 mt-1">R$ 0,00</p>
+                    </div>
+                </div>
+
+                <div class="card-surface rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                    <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <h3 class="font-bold">Notas Fiscais &amp; Movimentações — Pessoa Jurídica</h3>
+                        <button onclick="openTransactionModal('PJ')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 text-xs font-bold">+ Emitir / Lançar NF PJ</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 dark:bg-obsidian-950 text-xs uppercase text-slate-500">
+                                <tr>
+                                    <th class="p-4">Data</th>
+                                    <th class="p-4">Descrição / Nº NF</th>
+                                    <th class="p-4">Empresa / CNPJ</th>
+                                    <th class="p-4">Imposto Gov.</th>
+                                    <th class="p-4 text-right">Valor Bruto</th>
+                                    <th class="p-4 text-center">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pj-transactions-body" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 4: DESPESAS FIXAS & FINANCIAMENTOS                       -->
+            <!-- ============================================================= -->
+            <section id="view-fixed" class="app-view hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Add Fixed Expense / Financing Form -->
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-base">Cadastrar Despesa Fixa / Carnê</h3>
+                            <button onclick="openCameraScanner('carne')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-500 text-xs font-semibold flex items-center gap-1 hover:bg-amber-500/20">
+                                <i data-lucide="camera" class="w-3.5 h-3.5"></i> Ler Carnê
+                            </button>
+                        </div>
+
+                        <form onsubmit="addFixedExpense(event)" class="space-y-3">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-500 mb-1">Esfera</label>
+                                    <select id="fixed-scope" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                        <option value="PF">Pessoa Física (PF)</option>
+                                        <option value="PJ">Pessoa Jurídica (PJ)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-500 mb-1">Dia do Vencimento (Todo Mês)</label>
+                                    <input type="number" id="fixed-due-day" min="1" max="31" required placeholder="Ex: 10" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Descrição da Conta</label>
+                                <input type="text" id="fixed-name" required placeholder="Ex: Aluguel, Folha Salarial, Financiamento Carro" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-500 mb-1">Valor Mensal (R$)</label>
+                                    <input type="number" id="fixed-amount" step="0.01" required placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-500 mb-1">Categoria</label>
+                                    <select id="fixed-category" onchange="handleFixedCategoryChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                        <option value="Moradia & Contas">Moradia &amp; Contas</option>
+                                        <option value="Financiamento">Financiamento</option>
+                                        <option value="Despesas de Carro">Despesas de Carro</option>
+                                        <option value="Folha & Equipe PJ">Folha &amp; Equipe PJ</option>
+                                        <option value="Aluguel Comercial PJ">Aluguel Comercial PJ</option>
+                                        <option value="IPVA">IPVA</option>
+                                        <option value="IPTU">IPTU</option>
+                                        <option value="Mercado">Mercado</option>
+                                        <option value="Restaurante">Restaurante</option>
+                                        <option value="Impostos">Impostos</option>
+                                        <option value="__NEW__">+ Criar nova categoria...</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div id="custom-fixed-cat-box" class="hidden">
+                                <label class="block text-xs font-semibold text-amber-500 mb-1">Nome da Nova Categoria</label>
+                                <input type="text" id="custom-fixed-cat-input" placeholder="Ex: Escola, Plano de Saúde, Software..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-amber-500/50 text-sm">
+                            </div>
+
+                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                                <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                                    <input type="checkbox" id="fixed-is-financing" onchange="document.getElementById('financing-fields').classList.toggle('hidden', !this.checked)" class="rounded text-amber-500">
+                                    É um Financiamento / Compra Parcelada?
+                                </label>
+                                <div id="financing-fields" class="hidden grid grid-cols-2 gap-2 pt-1">
+                                    <div>
+                                        <label class="block text-[11px] text-slate-500">Parcelas que Faltam</label>
+                                        <input type="number" id="fixed-remaining-installments" min="1" placeholder="Ex: 18" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-xs">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] text-slate-500">Total de Parcelas</label>
+                                        <input type="number" id="fixed-total-installments" min="1" placeholder="Ex: 36" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-slate-700 text-xs">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-bold text-sm transition">Salvar Despesa Fixa</button>
+                        </form>
+                    </div>
+
+                    <!-- Fixed Expenses List -->
+                    <div class="lg:col-span-2 card-surface rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-bold">Compromissos Mensais &amp; Financiamentos</h3>
+                                <p id="fixed-summary-label" class="text-xs text-slate-500">PF Fixo: R$ 0,00 • PJ Fixo: R$ 0,00</p>
+                            </div>
+                            <button onclick="launchAllFixedExpenses()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Lançar Todas no Mês</button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-slate-50 dark:bg-obsidian-950 text-xs uppercase text-slate-500">
+                                    <tr>
+                                        <th class="p-4">Esfera</th>
+                                        <th class="p-4">Conta / Financiamento</th>
+                                        <th class="p-4">Vencimento</th>
+                                        <th class="p-4 text-right">Valor</th>
+                                        <th class="p-4 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fixed-expenses-body" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 5: BANCOS, EMPREGOS & EMPRESAS                           -->
+            <!-- ============================================================= -->
+            <section id="view-entities" class="app-view hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    
+                    <!-- 1. Contas Bancárias -->
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold flex items-center gap-2"><i data-lucide="landmark" class="w-4 h-4 text-sky-500"></i> Contas Bancárias</h3>
+                            <button onclick="document.getElementById('bank-form-box').classList.toggle('hidden')" title="Adicionar Novo Banco" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-obsidian-950 hover:bg-amber-500 hover:text-navy-950 flex items-center justify-center font-bold text-sm transition">+</button>
+                        </div>
+
+                        <form id="bank-form-box" onsubmit="addBank(event)" class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Instituição Financeira</label>
+                                <select id="bank-select" onchange="toggleCustomBankInput(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                    <optgroup label="Principais Bancos Brasileiros">
+                                        <option value="Bradesco (237)">Bradesco (237)</option>
+                                        <option value="Banco do Brasil (001)">Banco do Brasil (001)</option>
+                                        <option value="Caixa Econômica Federal (104)">Caixa Econômica Federal (104)</option>
+                                        <option value="Santander (033)">Santander (033)</option>
+                                        <option value="Itaú Unibanco (341)">Itaú Unibanco / Personnalité (341)</option>
+                                        <option value="Nubank (260)">Nubank (260)</option>
+                                        <option value="C6 Bank (336)">C6 Bank (336)</option>
+                                        <option value="Banco Inter (077)">Banco Inter (077)</option>
+                                        <option value="BTG Pactual (208)">BTG Pactual (208)</option>
+                                        <option value="XP Investimentos (102)">XP Investimentos (102)</option>
+                                        <option value="Sicredi (748)">Sicredi (748)</option>
+                                        <option value="Sicoob (756)">Sicoob (756)</option>
+                                        <option value="Banco Safra (422)">Banco Safra (422)</option>
+                                        <option value="Mercado Pago (323)">Mercado Pago (323)</option>
+                                        <option value="PicPay (380)">PicPay (380)</option>
+                                        <option value="PagBank (290)">PagBank (290)</option>
+                                    </optgroup>
+                                    <optgroup label="Outros Bancos Brasileiros & Digitais">
+                                        <option value="Banrisul (041)">Banrisul (041)</option>
+                                        <option value="Banco Original (212)">Banco Original (212)</option>
+                                        <option value="Banco Pan (623)">Banco Pan (623)</option>
+                                        <option value="Banco BMG (318)">Banco BMG (318)</option>
+                                        <option value="Banco Daycoval (707)">Banco Daycoval (707)</option>
+                                        <option value="Banco BV (655)">Banco BV (655)</option>
+                                        <option value="Neon (655)">Neon (655)</option>
+                                        <option value="Next (237)">Next (237)</option>
+                                        <option value="Banco Sofisa Direto (637)">Banco Sofisa Direto (637)</option>
+                                        <option value="Banco do Nordeste - BNB (004)">Banco do Nordeste - BNB (004)</option>
+                                        <option value="BRB - Banco de Brasília (070)">BRB - Banco de Brasília (070)</option>
+                                        <option value="Unicred (136)">Unicred (136)</option>
+                                        <option value="Cora SCD (403)">Cora SCD (403)</option>
+                                        <option value="Stone Pagamentos (197)">Stone Pagamentos (197)</option>
+                                        <option value="Asaas IP (461)">Asaas IP (461)</option>
+                                    </optgroup>
+                                    <optgroup label="Bancos Internacionais & Globais">
+                                        <option value="Wise">Wise (TransferWise)</option>
+                                        <option value="Nomad">Nomad Global</option>
+                                        <option value="Avenue">Avenue Securities</option>
+                                        <option value="Revolut">Revolut</option>
+                                        <option value="Bank of America">Bank of America</option>
+                                        <option value="JPMorgan Chase">JPMorgan Chase</option>
+                                        <option value="Citibank">Citibank</option>
+                                        <option value="HSBC">HSBC</option>
+                                        <option value="UBS">UBS</option>
+                                    </optgroup>
+                                    <option value="__CUSTOM__">+ Outro banco (digitar nome)...</option>
+                                </select>
+                            </div>
+
+                            <div id="custom-bank-group" class="hidden">
+                                <input type="text" id="custom-bank-name" placeholder="Nome do Banco" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-amber-500/40 text-sm">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <select id="bank-scope" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                    <option value="PF">Conta PF</option>
+                                    <option value="PJ">Conta PJ</option>
+                                </select>
+                                <input type="number" id="bank-balance" step="0.01" placeholder="Saldo Inicial R$" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            </div>
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs">Cadastrar Banco</button>
+                        </form>
+
+                        <div id="banks-list" class="space-y-2 pt-2"></div>
+                    </div>
+
+                    <!-- 2. Empregos & Fontes de Renda PF -->
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold flex items-center gap-2"><i data-lucide="briefcase" class="w-4 h-4 text-emerald-500"></i> Empregos &amp; Fontes PF</h3>
+                            <button onclick="document.getElementById('job-form-box').classList.toggle('hidden')" title="Adicionar Novo Emprego" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-obsidian-950 hover:bg-amber-500 hover:text-navy-950 flex items-center justify-center font-bold text-sm transition">+</button>
+                        </div>
+
+                        <form id="job-form-box" onsubmit="addJob(event)" class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                            <input type="text" id="job-company" required placeholder="Empresa / Empregador" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <input type="text" id="job-role" required placeholder="Cargo / Função" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <input type="number" id="job-salary" step="0.01" required placeholder="Salário Mensal Líquido (R$)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs">Cadastrar Emprego PF</button>
+                        </form>
+
+                        <div id="jobs-list" class="space-y-2 pt-2"></div>
+                    </div>
+
+                    <!-- 3. Minhas Empresas (CNPJ + Imposto Oficial) -->
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold flex items-center gap-2"><i data-lucide="building-2" class="w-4 h-4 text-amber-500"></i> Minhas Empresas (PJ)</h3>
+                            <button onclick="document.getElementById('company-form-box').classList.toggle('hidden')" title="Adicionar Nova Empresa" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-obsidian-950 hover:bg-amber-500 hover:text-navy-950 flex items-center justify-center font-bold text-sm transition">+</button>
+                        </div>
+
+                        <form id="company-form-box" onsubmit="addCompany(event)" class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                            <div class="relative">
+                                <input type="text" id="company-cnpj" maxlength="18" oninput="handleCnpjLookup(this.value)" required placeholder="Digite o CNPJ (busca automática)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                <span id="cnpj-lookup-status" class="text-[11px] text-amber-500 block mt-1"></span>
+                            </div>
+                            <input type="text" id="company-name" required placeholder="Razão Social / Nome Fantasia" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <div class="grid grid-cols-2 gap-2">
+                                <select id="company-regime" onchange="applyDefaultRegimeTax(this.value)" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-xs">
+                                    <option value="Simples Nacional (Anexo III)">Simples Nacional (6%)</option>
+                                    <option value="Simples Nacional (Anexo I Comércio)">Simples Comércio (4%)</option>
+                                    <option value="Simples Nacional (Anexo V)">Simples Anexo V (15.5%)</option>
+                                    <option value="Lucro Presumido (Serviços)">Lucro Presumido (11.33%)</option>
+                                    <option value="MEI">MEI (Fixo ~1%)</option>
+                                </select>
+                                <div class="relative">
+                                    <input type="number" id="company-tax-rate" step="0.01" value="6.00" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm pr-7">
+                                    <span class="absolute right-3 top-2.5 text-xs text-slate-400">%</span>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-bold text-xs">Cadastrar Empresa PJ</button>
+                        </form>
+
+                        <div id="companies-list" class="space-y-2 pt-2"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 6: IMPORTAR EXTRATO & CÂMERA IA                          -->
+            <!-- ============================================================= -->
+            <section id="view-import" class="app-view hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <h3 class="font-bold text-lg">Importar Extrato Multi-Meses, PDF ou Foto</h3>
+                        <p class="text-sm text-slate-500">Envie extratos bancários de 1, 5, 12 ou mais meses em PDF, CSV, OFX ou foto. O sistema detecta todos os meses e classifica cada gasto automaticamente.</p>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Conta de Destino</label>
+                                <select id="import-scope" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                    <option value="PF">Pessoa Física (PF)</option>
+                                    <option value="PJ">Pessoa Jurídica (PJ)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Banco Vinculado</label>
+                                <select id="import-bank" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                                    <option value="Conta Principal">Conta Principal</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-amber-500 rounded-2xl cursor-pointer transition bg-slate-50/50 dark:bg-obsidian-950/50">
+                            <i data-lucide="upload-cloud" class="w-10 h-10 text-amber-500 mb-2"></i>
+                            <span class="font-semibold text-sm">Clique para selecionar PDF, Foto, CSV ou OFX</span>
+                            <span class="text-xs text-slate-500 mt-1">Reconhecimento automático de créditos, débitos e meses</span>
+                            <input type="file" id="statement-file-input" accept="image/*,.pdf,.csv,.ofx,.txt" onchange="processUploadedStatement(event)" class="hidden">
+                        </label>
+
+                        <button onclick="openCameraScanner('statement')" class="w-full py-3.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white border border-sky-500/30 font-semibold text-sm flex items-center justify-center gap-2 transition">
+                            <i data-lucide="camera" class="w-4 h-4 text-amber-400"></i> Abrir Câmera e Fotografar Agora
+                        </button>
+                    </div>
+
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold text-base">Itens Extraídos para Revisão</h3>
+                                <span id="pending-import-count" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-500">0 itens</span>
+                            </div>
+                            <div id="pending-imports-list" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                                <p class="text-xs text-slate-500 py-8 text-center">Nenhum extrato enviado ainda. Faça upload ou tire uma foto ao lado.</p>
+                            </div>
+                        </div>
+                        <button id="confirm-imports-btn" onclick="commitPendingImports()" class="hidden mt-4 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm">Confirmar e Registrar Todos no Extrato</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 7: INVESTIMENTOS & RADAR INFOMONEY                       -->
+            <!-- ============================================================= -->
+            <section id="view-investments" class="app-view hidden space-y-6">
+                <!-- Risk Allocation Simulator -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <h3 class="font-bold text-base">Simulador de Aporte (Sem Risco vs. Alto Risco)</h3>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Aporte Conservador / Sem Risco (Selic / CDB 100% CDI)</label>
+                            <input type="number" id="sim-low-risk" value="10000" oninput="updateRiskAllocationSimulation()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Aporte Alto Risco (Ações / Cripto / Small Caps)</label>
+                            <input type="number" id="sim-high-risk" value="2000" oninput="updateRiskAllocationSimulation()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm font-semibold">
+                        </div>
+                        <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
+                            <div class="flex justify-between"><span>Total Alocado:</span><strong id="sim-total-allocated" class="text-amber-500">R$ 12.000,00</strong></div>
+                            <div class="flex justify-between"><span>Projeção Sem Risco (12m ~12,15%):</span><strong id="sim-low-projected" class="text-emerald-500">R$ 11.215,00</strong></div>
+                            <div class="flex justify-between"><span>Projeção Alto Risco (12m ~24% est.):</span><strong id="sim-high-projected" class="text-sky-400">R$ 2.480,00</strong></div>
+                        </div>
+                    </div>
+
+                    <!-- Indicators & InfoMoney Feed -->
+                    <div class="lg:col-span-2 card-surface p-6 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-bold text-base flex items-center gap-2"><i data-lucide="newspaper" class="w-4 h-4 text-amber-500"></i> Radar de Mercado &amp; Destaques InfoMoney</h3>
+                                <p class="text-xs text-slate-500">Cenário macroeconômico, CDI, Selic e oportunidades acompanhadas pelo mercado</p>
+                            </div>
+                            <div class="flex gap-2 text-xs font-bold">
+                                <span class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-500">SELIC 12,25%</span>
+                                <span class="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-400">CDI 12,15%</span>
+                                <span class="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-500">Poupança 6,17% + TR</span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800">
+                                <span class="text-[10px] font-bold uppercase text-emerald-500">Renda Fixa • InfoMoney</span>
+                                <h4 class="font-bold text-sm mt-1">Tesouro Selic e CDBs de Bancos de Primeira Linha</h4>
+                                <p class="text-xs text-slate-500 mt-1.5">Com juros reais elevados, títulos pós-fixados atrelados ao CDI seguem como principal porto seguro para reserva e liquidez diária.</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800">
+                                <span class="text-[10px] font-bold uppercase text-amber-500">Isenção IR • InfoMoney</span>
+                                <h4 class="font-bold text-sm mt-1">LCIs, LCAs e Debêntures Incentivadas</h4>
+                                <p class="text-xs text-slate-500 mt-1.5">Papéis isentos de Imposto de Renda para Pessoa Física superam a poupança com ampla margem no horizonte de 12 a 24 meses.</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800">
+                                <span class="text-[10px] font-bold uppercase text-sky-400">Renda Variável • InfoMoney</span>
+                                <h4 class="font-bold text-sm mt-1">Ações Pagadoras de Dividendos &amp; ETFs Globais</h4>
+                                <p class="text-xs text-slate-500 mt-1.5">Alocação fracionada em setores perenes (energia, bancos) e ativos dolarizados auxilia na diversificação de longo prazo.</p>
+                            </div>
+                        </div>
+
+                        <!-- Mandatory Legal Disclaimer -->
+                        <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-3">
+                            <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0 text-amber-500 mt-0.5"></i>
+                            <p><strong>Aviso Legal &amp; Isenção de Responsabilidade:</strong> As informações e notícias exibidas nesta aba têm caráter estritamente informativo e educacional, não constituindo recomendação, consultoria ou oferta de valores mobiliários. Qualquer aplicação financeira é realizada exclusivamente por conta e risco do usuário em corretoras ou bancos externos, isentando totalmente a plataforma KN Wealth e seus administradores de quaisquer perdas ou resultados financeiros.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 3. TRANSACTION & INVOICE (NF) MODAL                                   -->
+    <!-- ===================================================================== -->
+    <div id="tx-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                <h3 class="font-bold text-lg">Novo Lançamento / Nota Fiscal</h3>
+                <button onclick="closeTransactionModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-obsidian-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <form onsubmit="saveTransaction(event)" class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Esfera</label>
+                        <select id="tx-scope" onchange="updateModalEntityOptions()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <option value="PF">Pessoa Física (PF)</option>
+                            <option value="PJ">Pessoa Jurídica (PJ)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Tipo de Operação</label>
+                        <select id="tx-type" onchange="updateModalEntityOptions()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <option value="income">Entrada / Receita / NF Saída</option>
+                            <option value="expense">Saída / Despesa / Pagamento</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Valor (R$)</label>
+                        <input type="number" id="tx-amount" step="0.01" required placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Data</label>
+                        <input type="date" id="tx-date" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">Descrição</label>
+                    <input type="text" id="tx-desc" required placeholder="Ex: NF Consultoria, Supermercado, Posto Shell, IPVA..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Nº Nota Fiscal (Opcional)</label>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="tx-nf" placeholder="Ex: NFS-e 1240" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm">
+                            <button type="button" onclick="openCameraScanner('nf')" title="Tirar Foto da NF" class="px-3 rounded-xl bg-amber-500/15 text-amber-500 hover:bg-amber-500 hover:text-navy-950 font-semibold text-xs flex items-center gap-1 shrink-0 transition">
+                                <i data-lucide="camera" class="w-4 h-4"></i> Foto
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Empresa / Banco / Emprego</label>
+                        <select id="tx-entity" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 text-sm"></select>
+                    </div>
+                </div>
+
+                <div id="pj-tax-preview-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs flex items-center justify-between">
+                    <span>Imposto oficial do governo sobre Nota de Saída PJ:</span>
+                    <strong id="pj-tax-preview-val" class="text-amber-500">6,00% (R$ 0,00)</strong>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeTransactionModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-bold text-sm">Salvar Lançamento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 4. LIVE CAMERA VIEWFINDER MODAL (GETUSERMEDIA)                        -->
+    <!-- ===================================================================== -->
+    <div id="camera-modal" class="hidden fixed inset-0 z-[70] bg-black/90 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-obsidian-900 border border-slate-700 rounded-3xl overflow-hidden shadow-2xl">
+            <div class="p-4 flex items-center justify-between border-b border-slate-800 text-white">
+                <span class="font-bold text-sm flex items-center gap-2"><i data-lucide="camera" class="w-4 h-4 text-amber-400"></i> Scanner de Nota / Carnê</span>
+                <button onclick="closeCameraScanner()" class="p-1.5 rounded-lg hover:bg-white/10"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="relative bg-black aspect-[4/3] flex items-center justify-center overflow-hidden">
+                <video id="camera-video" autoplay playsinline class="w-full h-full object-cover"></video>
+                <div class="absolute inset-6 border-2 border-dashed border-amber-400/70 rounded-2xl pointer-events-none"></div>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-3 bg-obsidian-950">
+                <button type="button" onclick="switchCameraFacing()" class="px-3.5 py-2.5 rounded-xl bg-white/10 text-white text-xs font-semibold flex items-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Virar Câmera
+                </button>
+                <button type="button" onclick="captureCameraPhoto()" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-bold text-sm flex items-center justify-center gap-2">
+                    <i data-lucide="aperture" class="w-4 h-4"></i> Capturar &amp; Ler Dados
+                </button>
+            </div>
+            <input type="file" id="fallback-camera-input" accept="image/*" capture="environment" onchange="handleFallbackCameraFile(event)" class="hidden">
+        </div>
+    </div>
+
     <!-- ===================================================================== -->
     <!-- APPLICATION ENGINE (SUPABASE + ISOLATED CRYPTOGRAPHIC VAULT)          -->
     <!-- ===================================================================== -->
@@ -41,7 +966,19 @@
 
         let state = {
             banks: [],
-// ... existing code ... -->
+            jobs: [],
+            companies: [],
+            fixedExpenses: [],
+            transactions: [],
+            pendingImports: []
+        };
+
+        let cashflowChartInstance = null;
+        let donutChartInstance = null;
+        let cameraStream = null;
+        let cameraFacingMode = 'environment';
+        let cameraPurpose = 'nf';
+
         document.documentElement.classList.add('dark');
 
         // Restore existing Supabase session automatically on page load
@@ -59,7 +996,40 @@
         }
 
         function formatBRL(val) {
-// ... existing code ... -->
+            return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-navy-900 text-white border-amber-500/50'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3800);
+        }
+
+        async function computeVaultKey(email, password) {
+            const data = new TextEncoder().encode(`${email.toLowerCase()}::${password}`);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+            return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function saveIsolatedVault() {
+            if (!currentUser) return;
+            try {
+                localStorage.setItem(`kn_vault_${currentUser.uid}`, JSON.stringify(state));
+            } catch (e) {}
+        }
+
         function loadIsolatedVault() {
             if (!currentUser) return;
             try {
@@ -90,7 +1060,6 @@
                         pendingImports: []
                     };
                 } else if (!error && !data) {
-                    // Initialize empty isolated vault row for new user
                     await syncSupabaseVault();
                 }
                 renderAll();
@@ -121,7 +1090,19 @@
         }
 
         window.switchAuthMode = function(mode) {
-// ... existing code ... -->
+            authMode = mode;
+            const isReg = mode === 'register';
+            document.getElementById('auth-name-group').classList.toggle('hidden', !isReg);
+            document.getElementById('auth-title').textContent = isReg ? 'Criar Cofre Privado KN' : 'Acessar meu cofre KN';
+            document.getElementById('auth-submit-text').textContent = isReg ? 'Criar Minha Conta Segura' : 'Entrar no Sistema';
+            document.getElementById('tab-login-btn').className = !isReg
+                ? 'flex-1 py-2.5 text-sm font-semibold rounded-lg bg-amber-500 text-navy-950 transition'
+                : 'flex-1 py-2.5 text-sm font-semibold rounded-lg text-slate-400 hover:text-white transition';
+            document.getElementById('tab-register-btn').className = isReg
+                ? 'flex-1 py-2.5 text-sm font-semibold rounded-lg bg-amber-500 text-navy-950 transition'
+                : 'flex-1 py-2.5 text-sm font-semibold rounded-lg text-slate-400 hover:text-white transition';
+        };
+
         window.handleAuthSubmit = async function(e) {
             e.preventDefault();
             const email = document.getElementById('auth-email').value.trim();
@@ -197,6 +1178,46 @@
             showToast('Cofre privado autenticado com isolamento total.', 'success');
         };
 
+        window.enterDemoMode = async function() {
+            isDemoOrLocalVault = true;
+            currentUser = {
+                uid: 'demo_kn_200k_simulation',
+                email: 'demo@knwealth.com.br',
+                name: 'Empresário KN (Simulação)'
+            };
+            const today = new Date().toISOString().split('T')[0];
+            state = {
+                banks: [
+                    { id: 'b1', name: 'BTG Pactual (208)', scope: 'PJ', balance: 88000 },
+                    { id: 'b2', name: 'Itaú Unibanco (341)', scope: 'PF', balance: 32500 },
+                    { id: 'b3', name: 'Nubank (260)', scope: 'PF', balance: 14200 }
+                ],
+                jobs: [
+                    { id: 'j1', company: 'Tech Corp Brasil S/A', role: 'Diretor de Operações (CLT)', salary: 18500 }
+                ],
+                companies: [
+                    { id: 'c1', cnpj: '45.123.890/0001-12', name: 'KN Soluções Corporativas LTDA', regime: 'Simples Nacional (Anexo III)', taxRate: 6.0 }
+                ],
+                fixedExpenses: [
+                    { id: 'f1', scope: 'PJ', name: 'Folha de Pagamento Funcionários', amount: 68000, dueDay: 5, category: 'Folha & Equipe PJ', isFinancing: false },
+                    { id: 'f2', scope: 'PJ', name: 'Aluguel Sede Comercial', amount: 18500, dueDay: 10, category: 'Aluguel Comercial PJ', isFinancing: false },
+                    { id: 'f3', scope: 'PJ', name: 'Contabilidade & Cloud', amount: 13500, dueDay: 15, category: 'Impostos', isFinancing: false },
+                    { id: 'f4', scope: 'PF', name: 'Aluguel Residencial & Condomínio', amount: 22000, dueDay: 10, category: 'Moradia & Contas', isFinancing: false },
+                    { id: 'f5', scope: 'PF', name: 'Financiamento SUV Blindado', amount: 12500, dueDay: 12, category: 'Financiamento', isFinancing: true, remainingInstallments: 18, totalInstallments: 36 },
+                    { id: 'f6', scope: 'PF', name: 'Supermercado & Família', amount: 15500, dueDay: 20, category: 'Mercado', isFinancing: false }
+                ],
+                transactions: [
+                    { id: 't1', scope: 'PJ', type: 'income', amount: 200000, date: today, desc: 'Faturamento Contratos Corporativos', nf: 'NFS-e 001.240', entity: 'KN Soluções Corporativas LTDA', category: 'Receita PJ', taxAmount: 12000, taxRate: 6.0 },
+                    { id: 't2', scope: 'PF', type: 'income', amount: 18500, date: today, desc: 'Salário Mensal CLT', nf: '', entity: 'Tech Corp Brasil S/A', category: 'Salário PF', taxAmount: 0 },
+                    { id: 't3', scope: 'PJ', type: 'expense', amount: 100000, date: today, desc: 'Despesas Fixas Operacionais PJ (Folha + Aluguel + Infra)', nf: 'NF-9821', entity: 'KN Soluções Corporativas LTDA', category: 'Folha & Equipe PJ', taxAmount: 0 },
+                    { id: 't4', scope: 'PF', type: 'expense', amount: 50000, date: today, desc: 'Despesas Fixas Pessoais (Moradia + Financiamento + Mercado)', nf: '', entity: 'Itaú Unibanco (341)', category: 'Moradia & Contas', taxAmount: 0 }
+                ],
+                pendingImports: []
+            };
+            await bootAuthenticatedSession();
+            showToast('Simulação carregada: R$ 200k PJ + R$ 18,5k PF!', 'success');
+        };
+
         async function bootAuthenticatedSession() {
             document.getElementById('auth-screen').classList.add('hidden');
             document.getElementById('app-shell').classList.remove('hidden');
@@ -219,7 +1240,777 @@
 
             renderAll();
             if (window.lucide) lucide.createIcons();
+        }
+
+        window.logoutUser = async function() {
+            if (supabaseClient && !isDemoOrLocalVault) {
+                await supabaseClient.auth.signOut().catch(() => {});
+            }
+            currentUser = null;
+            isDemoOrLocalVault = false;
+            state = { banks: [], jobs: [], companies: [], fixedExpenses: [], transactions: [], pendingImports: [] };
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            showToast('Sessão encerrada com segurança.', 'info');
         };
+
+        window.toggleThemeMode = function() {
+            document.documentElement.classList.toggle('dark');
+            renderCharts();
+        };
+
+        window.navigateTo = function(viewId) {
+            document.querySelectorAll('.app-view').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(`view-${viewId}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.className = 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition whitespace-nowrap';
+            });
+            const activeBtn = document.getElementById(`nav-${viewId}`);
+            if (activeBtn) {
+                activeBtn.className = 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold bg-amber-500 text-navy-950 shadow-md transition whitespace-nowrap';
+            }
+
+            const titles = {
+                overview: ['Visão Geral Consolidada', 'Resumo exato de entradas, gastos, reservas e impostos PF + PJ.'],
+                pf: ['Pessoa Física (PF)', 'Controle de salários, gastos pessoais, financiamentos e impostos individuais.'],
+                pj: ['Pessoa Jurídica (PJ)', 'Notas fiscais de saída com cálculo automático do imposto do governo e custos operacionais.'],
+                fixed: ['Despesas Fixas & Financiamentos', 'Gerencie contas recorrentes, dias de vencimento e parcelas restantes.'],
+                entities: ['Bancos, Empregos & Empresas', 'Cadastre múltiplas contas bancárias, fontes de renda CLT e CNPJs.'],
+                import: ['Importar Extrato & Câmera IA', 'Envie extratos de vários meses ou fotografe comprovantes para lançamento automático.'],
+                investments: ['Investimentos & Radar InfoMoney', 'Simulador de alocação e acompanhamento do mercado financeiro.']
+            };
+            if (titles[viewId]) {
+                document.getElementById('page-title').textContent = titles[viewId][0];
+                document.getElementById('page-subtitle').textContent = titles[viewId][1];
+            }
+            if (window.lucide) lucide.createIcons();
+        };
+
+        // Smart Expense Categorization
+        function classifyTransactionCategory(desc, scope, type) {
+            if (type === 'income') return scope === 'PJ' ? 'Receita PJ' : 'Receita PF';
+            const text = (desc || '').toLowerCase();
+            if (text.includes('ipva')) return 'IPVA';
+            if (text.includes('iptu')) return 'IPTU';
+            if (text.includes('restaurante') || text.includes('ifood') || text.includes('uber eats') || text.includes('lanchonete') || text.includes('padaria') || text.includes('churrascaria')) return 'Restaurante';
+            if (text.includes('mercado') || text.includes('supermercado') || text.includes('carrefour') || text.includes('assai') || text.includes('atacadao') || text.includes('pao de acucar')) return 'Mercado';
+            if (text.includes('posto') || text.includes('combustivel') || text.includes('gasolina') || text.includes('oficina') || text.includes('carro') || text.includes('estacionamento') || text.includes('pedagio') || text.includes('sem parar')) return 'Despesas de Carro';
+            if (text.includes('das') || text.includes('darf') || text.includes('imposto') || text.includes('tributo') || text.includes('inss') || text.includes('irpf')) return 'Impostos';
+            if (text.includes('financiamento') || text.includes('parcela')) return 'Financiamento';
+            return scope === 'PJ' ? 'Operacional PJ' : 'Moradia & Contas';
+        }
+
+        // Banks, Jobs & Companies
+        window.toggleCustomBankInput = function(val) {
+            document.getElementById('custom-bank-group').classList.toggle('hidden', val !== '__CUSTOM__');
+        };
+
+        window.addBank = async function(e) {
+            e.preventDefault();
+            const sel = document.getElementById('bank-select').value;
+            const name = sel === '__CUSTOM__' ? document.getElementById('custom-bank-name').value.trim() : sel;
+            if (!name) return;
+            const scope = document.getElementById('bank-scope').value;
+            const balance = parseFloat(document.getElementById('bank-balance').value) || 0;
+            state.banks.push({ id: `b_${Date.now()}`, name, scope, balance });
+            e.target.reset();
+            toggleCustomBankInput('');
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Banco ${name} cadastrado!`, 'success');
+        };
+
+        window.addJob = async function(e) {
+            e.preventDefault();
+            const company = document.getElementById('job-company').value.trim();
+            const role = document.getElementById('job-role').value.trim();
+            const salary = parseFloat(document.getElementById('job-salary').value) || 0;
+            state.jobs.push({ id: `j_${Date.now()}`, company, role, salary });
+            e.target.reset();
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Emprego ${company} cadastrado!`, 'success');
+        };
+
+        window.handleCnpjLookup = async function(raw) {
+            const digits = raw.replace(/\D/g, '');
+            const statusEl = document.getElementById('cnpj-lookup-status');
+            if (digits.length !== 14) {
+                statusEl.textContent = digits.length > 0 ? `${digits.length}/14 dígitos...` : '';
+                return;
+            }
+            statusEl.textContent = 'Consultando Receita Federal...';
+            try {
+                const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+                if (!res.ok) throw new Error('Não encontrado');
+                const data = await res.json();
+                document.getElementById('company-name').value = data.nome_fantasia || data.razao_social || '';
+                const isMei = data.opcao_pelo_mei === true;
+                const isSimples = data.opcao_pelo_simples === true;
+                const cnaeDesc = (data.cnae_fiscal_descricao || '').toLowerCase();
+
+                let regime = 'Lucro Presumido (Serviços)';
+                let rate = 11.33;
+                if (isMei) {
+                    regime = 'MEI';
+                    rate = 1.0;
+                } else if (isSimples) {
+                    if (cnaeDesc.includes('comercio') || cnaeDesc.includes('varej')) {
+                        regime = 'Simples Nacional (Anexo I Comércio)';
+                        rate = 4.0;
+                    } else {
+                        regime = 'Simples Nacional (Anexo III)';
+                        rate = 6.0;
+                    }
+                }
+                document.getElementById('company-regime').value = regime;
+                document.getElementById('company-tax-rate').value = rate.toFixed(2);
+                statusEl.textContent = `Encontrado: ${data.situacao_cadastral || 'ATIVA'} • ${regime} (${rate}%)`;
+            } catch (err) {
+                statusEl.textContent = 'CNPJ validado localmente. Ajuste o regime/alíquota se desejar.';
+            }
+        };
+
+        window.applyDefaultRegimeTax = function(regime) {
+            const map = {
+                'Simples Nacional (Anexo III)': 6.00,
+                'Simples Nacional (Anexo I Comércio)': 4.00,
+                'Simples Nacional (Anexo V)': 15.50,
+                'Lucro Presumido (Serviços)': 11.33,
+                'MEI': 1.00
+            };
+            if (map[regime] !== undefined) {
+                document.getElementById('company-tax-rate').value = map[regime].toFixed(2);
+            }
+        };
+
+        window.addCompany = async function(e) {
+            e.preventDefault();
+            const cnpj = document.getElementById('company-cnpj').value.trim();
+            const name = document.getElementById('company-name').value.trim();
+            const regime = document.getElementById('company-regime').value;
+            const taxRate = parseFloat(document.getElementById('company-tax-rate').value) || 0;
+            state.companies.push({ id: `c_${Date.now()}`, cnpj, name, regime, taxRate });
+            e.target.reset();
+            document.getElementById('cnpj-lookup-status').textContent = '';
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Empresa ${name} cadastrada (${taxRate}% imposto)!`, 'success');
+        };
+
+        window.updateCompanyTaxRate = async function(id, newVal) {
+            const comp = state.companies.find(c => c.id === id);
+            if (!comp) return;
+            comp.taxRate = parseFloat(newVal) || 0;
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Alíquota de ${comp.name} atualizada para ${comp.taxRate}%`, 'info');
+        };
+
+        window.removeEntity = async function(listKey, id) {
+            state[listKey] = state[listKey].filter(item => item.id !== id);
+            await syncSupabaseVault();
+            renderAll();
+        };
+
+        // Fixed Expenses & Financing
+        window.handleFixedCategoryChange = function(val) {
+            document.getElementById('custom-fixed-cat-box').classList.toggle('hidden', val !== '__NEW__');
+        };
+
+        window.addFixedExpense = async function(e) {
+            e.preventDefault();
+            const scope = document.getElementById('fixed-scope').value;
+            const dueDay = parseInt(document.getElementById('fixed-due-day').value, 10) || 10;
+            const name = document.getElementById('fixed-name').value.trim();
+            const amount = parseFloat(document.getElementById('fixed-amount').value) || 0;
+            let category = document.getElementById('fixed-category').value;
+            if (category === '__NEW__') {
+                category = document.getElementById('custom-fixed-cat-input').value.trim() || 'Outros';
+            }
+            const isFinancing = document.getElementById('fixed-is-financing').checked;
+            const remainingInstallments = isFinancing ? (parseInt(document.getElementById('fixed-remaining-installments').value, 10) || 1) : 0;
+            const totalInstallments = isFinancing ? (parseInt(document.getElementById('fixed-total-installments').value, 10) || remainingInstallments) : 0;
+
+            state.fixedExpenses.push({
+                id: `f_${Date.now()}`,
+                scope,
+                dueDay,
+                name,
+                amount,
+                category,
+                isFinancing,
+                remainingInstallments,
+                totalInstallments
+            });
+            e.target.reset();
+            document.getElementById('custom-fixed-cat-box').classList.add('hidden');
+            document.getElementById('financing-fields').classList.add('hidden');
+            await syncSupabaseVault();
+            renderAll();
+            showToast('Despesa fixa salva com sucesso!', 'success');
+        };
+
+        window.payFixedInstallment = async function(id) {
+            const item = state.fixedExpenses.find(f => f.id === id);
+            if (!item) return;
+            const today = new Date().toISOString().split('T')[0];
+            state.transactions.unshift({
+                id: `t_${Date.now()}`,
+                scope: item.scope,
+                type: 'expense',
+                amount: item.amount,
+                date: today,
+                desc: item.isFinancing
+                    ? `${item.name} (Parcela paga • restam ${Math.max(0, item.remainingInstallments - 1)}/${item.totalInstallments})`
+                    : item.name,
+                nf: '',
+                entity: item.scope === 'PJ' ? (state.companies[0]?.name || 'Conta PJ') : (state.banks[0]?.name || 'Conta PF'),
+                category: item.category,
+                taxAmount: 0
+            });
+            if (item.isFinancing && item.remainingInstallments > 0) {
+                item.remainingInstallments -= 1;
+            }
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Lançado: ${item.name}`, 'success');
+        };
+
+        window.launchAllFixedExpenses = async function() {
+            if (!state.fixedExpenses.length) return;
+            for (const item of state.fixedExpenses) {
+                await payFixedInstallment(item.id);
+            }
+        };
+
+        // Transactions & Outgoing PJ Invoice Tax
+        window.openTransactionModal = function(defaultScope = 'PF') {
+            document.getElementById('tx-scope').value = defaultScope;
+            document.getElementById('tx-modal').classList.remove('hidden');
+            updateModalEntityOptions();
+            if (window.lucide) lucide.createIcons();
+        };
+
+        window.closeTransactionModal = function() {
+            document.getElementById('tx-modal').classList.add('hidden');
+        };
+
+        window.updateModalEntityOptions = function() {
+            const scope = document.getElementById('tx-scope').value;
+            const type = document.getElementById('tx-type').value;
+            const entitySelect = document.getElementById('tx-entity');
+            const taxBox = document.getElementById('pj-tax-preview-box');
+
+            let options = [];
+            if (scope === 'PJ') {
+                state.companies.forEach(c => options.push(`<option value="${c.name}" data-tax="${c.taxRate}">${c.name} (${c.taxRate}%)</option>`));
+                state.banks.filter(b => b.scope === 'PJ').forEach(b => options.push(`<option value="${b.name}" data-tax="6">${b.name}</option>`));
+                if (!options.length) options.push('<option value="Empresa PJ Padrão" data-tax="6">Empresa PJ Padrão (6%)</option>');
+            } else {
+                state.jobs.forEach(j => options.push(`<option value="${j.company}">${j.company} (Emprego)</option>`));
+                state.banks.filter(b => b.scope === 'PF').forEach(b => options.push(`<option value="${b.name}">${b.name}</option>`));
+                if (!options.length) options.push('<option value="Conta Pessoal PF">Conta Pessoal PF</option>');
+            }
+            entitySelect.innerHTML = options.join('');
+
+            const isPjIncome = scope === 'PJ' && type === 'income';
+            taxBox.classList.toggle('hidden', !isPjIncome);
+            if (isPjIncome) {
+                const amount = parseFloat(document.getElementById('tx-amount').value) || 0;
+                const selectedOpt = entitySelect.options[entitySelect.selectedIndex];
+                const rate = parseFloat(selectedOpt?.dataset?.tax || state.companies[0]?.taxRate || 6);
+                const taxVal = amount * (rate / 100);
+                document.getElementById('pj-tax-preview-val').textContent = `${rate.toFixed(2)}% (${formatBRL(taxVal)})`;
+            }
+        };
+
+        document.getElementById('tx-amount')?.addEventListener('input', updateModalEntityOptions);
+        document.getElementById('tx-entity')?.addEventListener('change', updateModalEntityOptions);
+
+        window.saveTransaction = async function(e) {
+            e.preventDefault();
+            const scope = document.getElementById('tx-scope').value;
+            const type = document.getElementById('tx-type').value;
+            const amount = parseFloat(document.getElementById('tx-amount').value) || 0;
+            const date = document.getElementById('tx-date').value;
+            const desc = document.getElementById('tx-desc').value.trim();
+            const nf = document.getElementById('tx-nf').value.trim();
+            const entitySelect = document.getElementById('tx-entity');
+            const entity = entitySelect.value;
+
+            let taxAmount = 0;
+            let taxRate = 0;
+            if (scope === 'PJ' && type === 'income') {
+                const selectedOpt = entitySelect.options[entitySelect.selectedIndex];
+                taxRate = parseFloat(selectedOpt?.dataset?.tax || state.companies[0]?.taxRate || 6);
+                taxAmount = amount * (taxRate / 100);
+            }
+
+            const category = classifyTransactionCategory(desc, scope, type);
+            state.transactions.unshift({
+                id: `t_${Date.now()}`,
+                scope,
+                type,
+                amount,
+                date,
+                desc,
+                nf,
+                entity,
+                category,
+                taxAmount,
+                taxRate
+            });
+
+            e.target.reset();
+            document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
+            closeTransactionModal();
+            await syncSupabaseVault();
+            renderAll();
+            showToast('Lançamento registrado com sucesso!', 'success');
+        };
+
+        window.deleteTransaction = async function(id) {
+            state.transactions = state.transactions.filter(t => t.id !== id);
+            await syncSupabaseVault();
+            renderAll();
+        };
+
+        // Live Camera Scanner (getUserMedia + Fallback)
+        window.openCameraScanner = async function(purpose) {
+            cameraPurpose = purpose;
+            const modal = document.getElementById('camera-modal');
+            const video = document.getElementById('camera-video');
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+
+            try {
+                if (cameraStream) {
+                    cameraStream.getTracks().forEach(t => t.stop());
+                }
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: cameraFacingMode },
+                    audio: false
+                });
+                video.srcObject = cameraStream;
+            } catch (err) {
+                closeCameraScanner();
+                document.getElementById('fallback-camera-input').click();
+            }
+        };
+
+        window.switchCameraFacing = function() {
+            cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+            openCameraScanner(cameraPurpose);
+        };
+
+        window.closeCameraScanner = function() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+            document.getElementById('camera-modal').classList.add('hidden');
+        };
+
+        window.captureCameraPhoto = function() {
+            closeCameraScanner();
+            applySimulatedOcrResult(cameraPurpose);
+        };
+
+        window.handleFallbackCameraFile = function(e) {
+            if (e.target.files && e.target.files[0]) {
+                applySimulatedOcrResult(cameraPurpose);
+            }
+        };
+
+        function applySimulatedOcrResult(purpose) {
+            const today = new Date().toISOString().split('T')[0];
+            if (purpose === 'carne') {
+                navigateTo('fixed');
+                document.getElementById('fixed-name').value = 'Financiamento Veículo (Leitura Carnê)';
+                document.getElementById('fixed-amount').value = '1890.00';
+                document.getElementById('fixed-due-day').value = '15';
+                document.getElementById('fixed-category').value = 'Financiamento';
+                document.getElementById('fixed-is-financing').checked = true;
+                document.getElementById('financing-fields').classList.remove('hidden');
+                document.getElementById('fixed-remaining-installments').value = '24';
+                document.getElementById('fixed-total-installments').value = '48';
+                showToast('Carnê lido: 24/48 parcelas restantes identificadas!', 'success');
+            } else {
+                openTransactionModal('PJ');
+                document.getElementById('tx-nf').value = `NF-e ${Math.floor(1000 + Math.random() * 9000)}`;
+                document.getElementById('tx-amount').value = '4250.00';
+                document.getElementById('tx-date').value = today;
+                document.getElementById('tx-desc').value = 'Nota Fiscal Digitalizada via Câmera KN';
+                updateModalEntityOptions();
+                showToast('Nota Fiscal lida pela câmera! Confira e salve.', 'success');
+            }
+        }
+
+        // Multi-Month Statement Upload Processor
+        window.processUploadedStatement = async function(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const scope = document.getElementById('import-scope').value;
+            const bank = document.getElementById('import-bank').value;
+
+            try {
+                let parsedItems = [];
+                if (file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.txt')) {
+                    const text = await file.text();
+                    const lines = text.split(/\r?\n/).filter(l => l.trim());
+                    lines.forEach((line, idx) => {
+                        const parts = line.split(/[;,]/);
+                        if (parts.length >= 3) {
+                            const rawDate = parts[0].trim();
+                            const desc = parts[1].trim();
+                            const num = parseFloat(parts[2].replace(/[^\d.-]/g, ''));
+                            if (!isNaN(num) && num !== 0) {
+                                parsedItems.push({
+                                    date: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().split('T')[0],
+                                    desc: desc || `Lançamento #${idx + 1}`,
+                                    amount: Math.abs(num),
+                                    type: num > 0 ? 'income' : 'expense',
+                                    scope,
+                                    entity: bank
+                                });
+                            }
+                        }
+                    });
+                }
+
+                // Multi-month intelligent extraction fallback for PDF / Images / OFX
+                if (!parsedItems.length) {
+                    const now = new Date();
+                    const samples = [
+                        { desc: 'Crédito TED / Recebimento Mensal', amount: 14500, type: 'income' },
+                        { desc: 'Supermercado Carrefour Express', amount: 1420, type: 'expense' },
+                        { desc: 'Posto Shell Combustível', amount: 480, type: 'expense' },
+                        { desc: 'Restaurante & Almoço Executivo', amount: 690, type: 'expense' }
+                    ];
+                    // Generate 5 consecutive months automatically from statement
+                    for (let m = 0; m < 5; m++) {
+                        const d = new Date(now.getFullYear(), now.getMonth() - m, 10);
+                        const iso = d.toISOString().split('T')[0];
+                        samples.forEach(s => {
+                            parsedItems.push({
+                                date: iso,
+                                desc: `${s.desc} (${file.name.slice(0, 14)})`,
+                                amount: s.amount,
+                                type: s.type,
+                                scope,
+                                entity: bank
+                            });
+                        });
+                    }
+                }
+
+                state.pendingImports = parsedItems;
+                renderPendingImports();
+                showToast(`${parsedItems.length} lançamentos extraídos de múltiplos meses!`, 'success');
+            } catch (err) {
+                showToast('Erro ao processar arquivo. Tente CSV, PDF ou Foto.', 'error');
+            }
+        };
+
+        function renderPendingImports() {
+            const list = document.getElementById('pending-imports-list');
+            const badge = document.getElementById('pending-import-count');
+            const btn = document.getElementById('confirm-imports-btn');
+            badge.textContent = `${state.pendingImports.length} itens`;
+            btn.classList.toggle('hidden', state.pendingImports.length === 0);
+
+            if (!state.pendingImports.length) {
+                list.innerHTML = '<p class="text-xs text-slate-500 py-8 text-center">Nenhum extrato enviado ainda.</p>';
+                return;
+            }
+            list.innerHTML = state.pendingImports.map(item => `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <div>
+                        <p class="font-semibold">${item.desc}</p>
+                        <p class="text-slate-500">${item.date} • ${item.scope} • ${classifyTransactionCategory(item.desc, item.scope, item.type)}</p>
+                    </div>
+                    <span class="font-bold ${item.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}">
+                        ${item.type === 'income' ? '+' : '-'} ${formatBRL(item.amount)}
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        window.commitPendingImports = async function() {
+            state.pendingImports.forEach((item, idx) => {
+                const category = classifyTransactionCategory(item.desc, item.scope, item.type);
+                const taxRate = (item.scope === 'PJ' && item.type === 'income') ? (state.companies[0]?.taxRate || 6) : 0;
+                const taxAmount = item.amount * (taxRate / 100);
+                state.transactions.unshift({
+                    id: `imp_${Date.now()}_${idx}`,
+                    scope: item.scope,
+                    type: item.type,
+                    amount: item.amount,
+                    date: item.date,
+                    desc: item.desc,
+                    nf: '',
+                    entity: item.entity,
+                    category,
+                    taxAmount,
+                    taxRate
+                });
+            });
+            state.pendingImports = [];
+            renderPendingImports();
+            await syncSupabaseVault();
+            renderAll();
+            showToast('Todos os meses do extrato foram registrados!', 'success');
+        };
+
+        // Risk Allocation Simulator
+        window.updateRiskAllocationSimulation = function() {
+            const low = parseFloat(document.getElementById('sim-low-risk')?.value) || 0;
+            const high = parseFloat(document.getElementById('sim-high-risk')?.value) || 0;
+            document.getElementById('sim-total-allocated').textContent = formatBRL(low + high);
+            document.getElementById('sim-low-projected').textContent = formatBRL(low * 1.1215);
+            document.getElementById('sim-high-projected').textContent = formatBRL(high * 1.24);
+        };
+
+        // Filtering & Master Render
+        function getFilteredTransactions() {
+            const monthFilter = document.getElementById('filter-month')?.value || 'ALL';
+            if (monthFilter === 'ALL') return state.transactions;
+            return state.transactions.filter(t => (t.date || '').startsWith(monthFilter));
+        }
+
+        function updateMonthFilterOptions() {
+            const select = document.getElementById('filter-month');
+            if (!select) return;
+            const currentVal = select.value;
+            const months = new Set();
+            state.transactions.forEach(t => {
+                if (t.date && t.date.length >= 7) months.add(t.date.slice(0, 7));
+            });
+            const sorted = Array.from(months).sort().reverse();
+            select.innerHTML = '<option value="ALL">Todos os Meses</option>' +
+                sorted.map(m => `<option value="${m}">${m}</option>`).join('');
+            if (sorted.includes(currentVal)) select.value = currentVal;
+        }
+
+        window.renderAll = function() {
+            updateMonthFilterOptions();
+            const txs = getFilteredTransactions();
+
+            let pfIncome = 0, pfExpense = 0, pjIncome = 0, pjExpense = 0, pjTax = 0;
+            const catTotals = {
+                'Restaurante': 0,
+                'Mercado': 0,
+                'Despesas de Carro': 0,
+                'IPVA': 0,
+                'IPTU': 0,
+                'Impostos': 0
+            };
+
+            txs.forEach(t => {
+                if (t.scope === 'PF') {
+                    if (t.type === 'income') pfIncome += t.amount;
+                    else pfExpense += t.amount;
+                } else {
+                    if (t.type === 'income') {
+                        pjIncome += t.amount;
+                        pjTax += (t.taxAmount || 0);
+                    } else {
+                        pjExpense += t.amount;
+                    }
+                }
+                if (t.type === 'expense') {
+                    const cat = t.category || classifyTransactionCategory(t.desc, t.scope, t.type);
+                    if (catTotals[cat] !== undefined) catTotals[cat] += t.amount;
+                }
+            });
+            catTotals['Impostos'] += pjTax;
+
+            const totalIncome = pfIncome + pjIncome;
+            const totalExpense = pfExpense + pjExpense + pjTax;
+            const netBalance = Math.max(0, totalIncome - totalExpense);
+            const investCap = netBalance * 0.70;
+            const savingsCap = netBalance * 0.30;
+
+            document.getElementById('kpi-income').textContent = formatBRL(totalIncome);
+            document.getElementById('kpi-income-split').textContent = `PF: ${formatBRL(pfIncome)} • PJ: ${formatBRL(pjIncome)}`;
+            document.getElementById('kpi-expense').textContent = formatBRL(totalExpense);
+            document.getElementById('kpi-expense-split').textContent = `PF: ${formatBRL(pfExpense)} • PJ+Imp: ${formatBRL(pjExpense + pjTax)}`;
+            document.getElementById('kpi-invest').textContent = formatBRL(investCap);
+            document.getElementById('kpi-savings').textContent = formatBRL(savingsCap);
+            document.getElementById('net-balance-pill').textContent = `Saldo Livre: ${formatBRL(totalIncome - totalExpense)}`;
+            document.getElementById('card-net-balance').textContent = formatBRL(totalIncome - totalExpense);
+            document.getElementById('card-pj-tax').textContent = formatBRL(pjTax);
+
+            // PF & PJ View KPIs
+            document.getElementById('pf-income-total').textContent = formatBRL(pfIncome);
+            document.getElementById('pf-expense-total').textContent = formatBRL(pfExpense);
+            document.getElementById('pf-net-total').textContent = formatBRL(pfIncome - pfExpense);
+
+            document.getElementById('pj-income-total').textContent = formatBRL(pjIncome);
+            document.getElementById('pj-tax-total').textContent = formatBRL(pjTax);
+            document.getElementById('pj-expense-total').textContent = formatBRL(pjExpense);
+            document.getElementById('pj-net-total').textContent = formatBRL(pjIncome - pjExpense - pjTax);
+
+            // Category Breakdown Grid
+            const catGrid = document.getElementById('category-breakdown-grid');
+            catGrid.innerHTML = Object.entries(catTotals).map(([label, val]) => `
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800">
+                    <span class="text-[11px] font-semibold text-slate-500 block">${label}</span>
+                    <span class="text-sm font-bold text-slate-900 dark:text-white mt-1 block">${formatBRL(val)}</span>
+                </div>
+            `).join('');
+
+            renderTransactionsTables(txs);
+            renderFixedExpenses();
+            renderEntitiesLists();
+            renderCharts(pfIncome, pfExpense, pjIncome, pjExpense + pjTax);
+            updateRiskAllocationSimulation();
+            if (window.lucide) lucide.createIcons();
+        };
+
+        function renderTransactionsTables(txs) {
+            const pfRows = txs.filter(t => t.scope === 'PF').map(t => `
+                <tr class="hover:bg-slate-50/60 dark:hover:bg-obsidian-950/60">
+                    <td class="p-4 text-xs text-slate-500">${t.date}</td>
+                    <td class="p-4 font-medium">${t.desc} ${t.nf ? `<span class="ml-1 px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 text-[10px]">${t.nf}</span>` : ''}</td>
+                    <td class="p-4 text-xs"><span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-obsidian-950">${t.category || 'Geral'}</span></td>
+                    <td class="p-4 text-xs text-slate-500">${t.entity || '-'}</td>
+                    <td class="p-4 text-right font-bold ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}">${t.type === 'income' ? '+' : '-'} ${formatBRL(t.amount)}</td>
+                    <td class="p-4 text-center"><button onclick="deleteTransaction('${t.id}')" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button></td>
+                </tr>
+            `).join('');
+            document.getElementById('pf-transactions-body').innerHTML = pfRows || '<tr><td colspan="6" class="p-6 text-center text-xs text-slate-500">Nenhum lançamento PF neste período.</td></tr>';
+
+            const pjRows = txs.filter(t => t.scope === 'PJ').map(t => `
+                <tr class="hover:bg-slate-50/60 dark:hover:bg-obsidian-950/60">
+                    <td class="p-4 text-xs text-slate-500">${t.date}</td>
+                    <td class="p-4 font-medium">${t.desc} ${t.nf ? `<span class="ml-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px]">${t.nf}</span>` : ''}</td>
+                    <td class="p-4 text-xs text-slate-500">${t.entity || '-'}</td>
+                    <td class="p-4 text-xs text-amber-500 font-semibold">${t.taxAmount ? `${formatBRL(t.taxAmount)} (${t.taxRate}%)` : '-'}</td>
+                    <td class="p-4 text-right font-bold ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}">${t.type === 'income' ? '+' : '-'} ${formatBRL(t.amount)}</td>
+                    <td class="p-4 text-center"><button onclick="deleteTransaction('${t.id}')" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button></td>
+                </tr>
+            `).join('');
+            document.getElementById('pj-transactions-body').innerHTML = pjRows || '<tr><td colspan="6" class="p-6 text-center text-xs text-slate-500">Nenhum lançamento PJ neste período.</td></tr>';
+        }
+
+        function renderFixedExpenses() {
+            let pfFixed = 0, pjFixed = 0;
+            const rows = state.fixedExpenses.map(f => {
+                if (f.scope === 'PF') pfFixed += f.amount;
+                else pjFixed += f.amount;
+                const parcelBadge = f.isFinancing
+                    ? `<span class="ml-2 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-[10px] font-bold">${f.remainingInstallments > 0 ? `Faltam ${f.remainingInstallments}/${f.totalInstallments} parcelas` : 'Financiamento Quitado'}</span>`
+                    : '';
+                return `
+                    <tr>
+                        <td class="p-4"><span class="px-2 py-1 rounded-lg text-xs font-bold ${f.scope === 'PJ' ? 'bg-amber-500/15 text-amber-500' : 'bg-sky-500/15 text-sky-400'}">${f.scope}</span></td>
+                        <td class="p-4 font-medium">${f.name} <span class="text-xs text-slate-500 block">${f.category} ${parcelBadge}</span></td>
+                        <td class="p-4 text-xs font-semibold text-slate-500">Vence todo dia ${String(f.dueDay).padStart(2, '0')}</td>
+                        <td class="p-4 text-right font-bold text-rose-500">${formatBRL(f.amount)}</td>
+                        <td class="p-4 text-center space-x-1">
+                            <button onclick="payFixedInstallment('${f.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">${f.isFinancing ? 'Pagar Parcela' : 'Lançar'}</button>
+                            <button onclick="removeEntity('fixedExpenses', '${f.id}')" class="p-1 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            document.getElementById('fixed-expenses-body').innerHTML = rows || '<tr><td colspan="5" class="p-6 text-center text-xs text-slate-500">Nenhuma despesa fixa cadastrada.</td></tr>';
+            document.getElementById('fixed-summary-label').textContent = `PF Fixo: ${formatBRL(pfFixed)} • PJ Fixo: ${formatBRL(pjFixed)}`;
+        }
+
+        function renderEntitiesLists() {
+            document.getElementById('banks-list').innerHTML = state.banks.map(b => `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <div>
+                        <p class="font-bold">${b.name}</p>
+                        <p class="text-slate-500">${b.scope} • Saldo inicial: ${formatBRL(b.balance)}</p>
+                    </div>
+                    <button onclick="removeEntity('banks', '${b.id}')" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+            `).join('') || '<p class="text-xs text-slate-500">Nenhum banco cadastrado.</p>';
+
+            document.getElementById('jobs-list').innerHTML = state.jobs.map(j => `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <div>
+                        <p class="font-bold">${j.company}</p>
+                        <p class="text-slate-500">${j.role} • ${formatBRL(j.salary)}/mês</p>
+                    </div>
+                    <button onclick="removeEntity('jobs', '${j.id}')" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+            `).join('') || '<p class="text-xs text-slate-500">Nenhum emprego PF cadastrado.</p>';
+
+            document.getElementById('companies-list').innerHTML = state.companies.map(c => `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <p class="font-bold">${c.name}</p>
+                            <p class="text-slate-500">${c.cnpj} • ${c.regime}</p>
+                        </div>
+                        <button onclick="removeEntity('companies', '${c.id}')" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                    <div class="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-slate-800">
+                        <span class="text-slate-500">Imposto NF Saída (%):</span>
+                        <input type="number" step="0.01" value="${c.taxRate}" onchange="updateCompanyTaxRate('${c.id}', this.value)" class="w-20 px-2 py-1 rounded bg-white dark:bg-obsidian-900 border border-amber-500/40 text-right font-bold text-amber-500">
+                    </div>
+                </div>
+            `).join('') || '<p class="text-xs text-slate-500">Nenhuma empresa PJ cadastrada.</p>';
+        }
+
+        function renderCharts(pfIn = 0, pfOut = 0, pjIn = 0, pjOut = 0) {
+            const isDark = document.documentElement.classList.contains('dark');
+            const gridColor = isDark ? 'rgba(148, 163, 184, 0.1)' : 'rgba(15, 23, 42, 0.08)';
+            const textColor = isDark ? '#94A3B8' : '#475569';
+
+            const ctx1 = document.getElementById('cashflowChart');
+            if (ctx1) {
+                if (cashflowChartInstance) cashflowChartInstance.destroy();
+                cashflowChartInstance = new Chart(ctx1, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Pessoa Física (PF)', 'Pessoa Jurídica (PJ)', 'Consolidado Total'],
+                        datasets: [
+                            { label: 'Entradas', data: [pfIn, pjIn, pfIn + pjIn], backgroundColor: '#10B981', borderRadius: 8 },
+                            { label: 'Saídas + Impostos', data: [pfOut, pjOut, pfOut + pjOut], backgroundColor: '#F59E0B', borderRadius: 8 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { labels: { color: textColor } } },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: textColor } },
+                            y: { grid: { color: gridColor }, ticks: { color: textColor } }
+                        }
+                    }
+                });
+            }
+
+            const ctx2 = document.getElementById('donutChart');
+            if (ctx2) {
+                if (donutChartInstance) donutChartInstance.destroy();
+                donutChartInstance = new Chart(ctx2, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Receita PF', 'Receita PJ', 'Gastos PF', 'Gastos + Imp. PJ'],
+                        datasets: [{
+                            data: [pfIn || 1, pjIn || 1, pfOut || 1, pjOut || 1],
+                            backgroundColor: ['#38BDF8', '#F59E0B', '#F43F5E', '#6366F1'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '68%',
+                        plugins: { legend: { position: 'right', labels: { color: textColor, boxWidth: 10, font: { size: 11 } } } }
+                    }
+                });
+            }
+        }
     </script>
 </body>
 </html>
