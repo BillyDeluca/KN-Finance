@@ -1171,56 +1171,6 @@
             } catch (e) {}
         }
 
-        async function loadSupabaseVault() {
-            if (!supabaseClient || !currentUser || isDemoOrLocalVault) return;
-            try {
-                const { data, error } = await supabaseClient
-                    .from('user_vaults')
-                    .select('vault_data')
-                    .eq('user_id', currentUser.uid)
-                    .maybeSingle();
-
-                if (!error && data && data.vault_data) {
-                    state = {
-                        banks: data.vault_data.banks || [],
-                        jobs: data.vault_data.jobs || [],
-                        companies: data.vault_data.companies || [],
-                        fixedExpenses: data.vault_data.fixedExpenses || [],
-                        transactions: data.vault_data.transactions || [],
-                        pendingImports: [],
-                        pendingBankInfo: null,
-                        pendingOpeningBalance: 0
-                    };
-                } else if (!error && !data) {
-                    await syncSupabaseVault();
-                }
-                renderAll();
-            } catch (e) {
-                loadIsolatedVault();
-            }
-        }
-
-        async function syncSupabaseVault() {
-            saveIsolatedVault();
-            if (!supabaseClient || !currentUser || isDemoOrLocalVault) return;
-            try {
-                const payload = {
-                    banks: state.banks,
-                    jobs: state.jobs,
-                    companies: state.companies,
-                    fixedExpenses: state.fixedExpenses,
-                    transactions: state.transactions
-                };
-                await supabaseClient
-                    .from('user_vaults')
-                    .upsert({
-                        user_id: currentUser.uid,
-                        vault_data: payload,
-                        updated_at: new Date().toISOString()
-                    }, { onConflict: 'user_id' });
-            } catch (e) {}
-        }
-
         window.switchAuthMode = function(mode) {
             authMode = mode;
             const isReg = mode === 'register';
@@ -2315,25 +2265,25 @@
             closeTransactionModal();
             await syncSupabaseVault();
             renderAll();
-            showToast('Lançamento registrado com sucesso!', 'success');
-        };
-
-        window.deleteTransaction = async function(id) {
-            state.transactions = state.transactions.filter(t => t.id !== id);
-            await syncSupabaseVault();
-            renderAll();
-        };
-
-        window.clearAllImportedData = async function() {
-            state.transactions = [];
-            state.banks.forEach(b => { b.balance = 0; });
-            state.pendingImports = [];
-            state.pendingBankInfo = null;
-            state.pendingOpeningBalance = 0;
-            renderPendingImports();
-            await syncSupabaseVault();
-            renderAll();
-            showToast('Lançamentos limpos! Agora envie o PDF do extrato.', 'success');
+        window.openCameraScanner = async function(purpose = 'nf') {
+            cameraPurpose = purpose;
+            const modal = document.getElementById('camera-modal');
+            const video = document.getElementById('camera-video');
+            if (!modal || !video) return;
+            modal.classList.remove('hidden');
+            try {
+                if (cameraStream) {
+                    cameraStream.getTracks().forEach(t => t.stop());
+                }
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: cameraFacingMode },
+                    audio: false
+                });
+                video.srcObject = cameraStream;
+            } catch (err) {
+                modal.classList.add('hidden');
+                document.getElementById('fallback-camera-input')?.click();
+            }
         };
 
         window.switchCameraFacing = function() {
