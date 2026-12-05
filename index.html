@@ -95,7 +95,8 @@ const blankVault=()=>({
  tx:[],
  fixed:[],
  carnes:[],
- log:[]
+ log:[],
+ statementSummary:null
 });
 
 let S={
@@ -117,7 +118,7 @@ let S={
 const vaultKey=uid=>`cofre_real_vault_${uid}`;
 function saveVault(){
  if(!S.user)return;
- const payload={nid:S.nid,banks:S.banks,pjs:S.pjs,tx:S.tx,fixed:S.fixed,carnes:S.carnes};
+ const payload={nid:S.nid,banks:S.banks,pjs:S.pjs,tx:S.tx,fixed:S.fixed,carnes:S.carnes,statementSummary:S.statementSummary};
  try{localStorage.setItem(vaultKey(S.user.id),JSON.stringify(payload))}catch(_){}
  if(sb&&S.user.id!=='admin-local'){
   sb.from('user_vaults').upsert({user_id:S.user.id,vault_data:payload,updated_at:new Date().toISOString()}).then(()=>{});
@@ -217,55 +218,65 @@ async function handleStatementFiles(fileList){
  const files=[...fileList];
  if(!files.length)return;
  S.busy=true;S.log=['Lendo arquivo(s) reais...'];render();
- let allParsed=[],bankInfo=null;
- for(const f of files){
-  const name=f.name.toLowerCase();
-  if(name.endsWith('.pdf')){
-   const res=await parsePdfStatement(f);
-   allParsed.push(...res.items);
-   if(res.bank)bankInfo=res.bank;
-   S.log.push(`${f.name}: ${res.pages} página(s) lida(s), ${res.items.length} lançamento(s) extraído(s).`);
-  }else if(name.endsWith('.ofx')){
-   const txt=await f.text();
-   const items=parseOfxText(txt);
-   allParsed.push(...items);
-   S.log.push(`${f.name}: ${items.length} lançamento(s) OFX extraído(s).`);
-  }else if(name.endsWith('.csv')||name.endsWith('.txt')){
-   const txt=await f.text();
-   const items=parseCsvText(txt);
-   allParsed.push(...items);
-   S.log.push(`${f.name}: ${items.length} lançamento(s) CSV/TXT extraído(s).`);
-  }else if(f.type.startsWith('image/')){
-   const ocr=await runOcr(f);
-   const items=parseCsvText(ocr);
-   allParsed.push(...items);
-   S.log.push(`${f.name} (OCR): ${items.length} lançamento(s) identificado(s).`);
+ let allParsed=[],bankInfo=null,summaryInfo=null;
+ try{
+  for(const f of files){
+   const name=f.name.toLowerCase();
+   if(name.endsWith('.pdf')){
+    const res=await parsePdfStatement(f);
+    allParsed.push(...res.items);
+    if(res.bank)bankInfo=res.bank;
+    if(res.summary)summaryInfo=res.summary;
+    S.log.push(`${f.name}: ${res.pages} página(s) lida(s), ${res.items.length} lançamento(s) extraído(s).`);
+   }else if(name.endsWith('.ofx')){
+    const txt=await f.text();
+    const items=parseOfxText(txt);
+    allParsed.push(...items);
+    S.log.push(`${f.name}: ${items.length} lançamento(s) OFX extraído(s).`);
+   }else if(name.endsWith('.csv')||name.endsWith('.txt')){
+    const txt=await f.text();
+    const items=parseCsvText(txt);
+    allParsed.push(...items);
+    S.log.push(`${f.name}: ${items.length} lançamento(s) CSV/TXT extraído(s).`);
+   }else if(f.type.startsWith('image/')){
+    const ocr=await runOcr(f);
+    const items=parseCsvText(ocr);
+    allParsed.push(...items);
+    S.log.push(`${f.name} (OCR): ${items.length} lançamento(s) identificado(s).`);
+   }
   }
- }
- if(bankInfo){
-  const exists=S.banks.find(b=>b.nome===bankInfo.nome&&b.conta===bankInfo.conta);
-  if(!exists){
-   S.banks.push({id:S.nid++,nome:bankInfo.nome,agencia:bankInfo.agencia,conta:bankInfo.conta,tipo:S.ent==='all'?'PF':(S.ent==='PF'?'PF':'PJ')});
-   S.log.push(`Conta cadastrada automaticamente: ${bankInfo.nome} · Ag ${bankInfo.agencia} · CC ${bankInfo.conta}`);
+  if(bankInfo){
+   const exists=S.banks.find(b=>b.nome===bankInfo.nome&&b.conta===bankInfo.conta);
+   if(!exists){
+    S.banks.push({id:S.nid++,nome:bankInfo.nome,agencia:bankInfo.agencia,conta:bankInfo.conta,tipo:S.ent==='all'?'PF':(S.ent==='PF'?'PF':'PJ')});
+    S.log.push(`Conta cadastrada automaticamente: ${bankInfo.nome} · Ag ${bankInfo.agencia} · CC ${bankInfo.conta}`);
+   }
   }
+  if(summaryInfo){
+   S.statementSummary=summaryInfo;
+   S.log.push(`Totais oficiais do extrato: Créditos ${R(summaryInfo.credit)} · Débitos ${R(summaryInfo.debit)} · Saldo final ${R(summaryInfo.finalBalance)}`);
+  }
+  if(allParsed.length){
+   reconcile(allParsed);
+   S.month='all';
+  }else{
+   S.log.push('Nenhum lançamento reconhecido neste arquivo.');
+  }
+ }catch(err){
+  S.log.push('Erro na leitura: '+(err&&err.message?err.message:String(err)));
+ }finally{
+  S.busy=false;saveVault();render();
  }
- if(allParsed.length){
-  reconcile(allParsed);
-  S.month='all';
- }else{
-  S.log.push('Nenhum lançamento reconhecido neste arquivo.');
- }
- S.busy=false;saveVault();render();
 }
 
 async function parsePdfStatement(file){
  const buf=await file.arrayBuffer();
  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
- let items=[],bank=null,curDate=TODAY,officialCredit=null,officialDebit=null,officialFinal=null;
- let colCreditX=null,colDebitX=null,colSaldoX=null;
+ let items=[],bank=null,curDate=TODAY;
+ let officialCredit=null,officialDebit=null,officialFinal=null;
 
  const TX_START_RE=/^(DEP DINHEIRO|REGULARIZACAO|CARTAO VISA|PIX QR|PIX OR|PIX ENVIADO|PIX RECEBIDO|TV POR ASSINATURA|ENCARGOS LIMITE|IOF S\/|CONTA DE LUZ|CONTA DE AGUA|PAGTO ELETRON|RECEBIMENTO FORNECEDOR|RENTAB\.INVEST|PARCELAMENTO DE DARF|DEVOLUCAO PIX|TED-TRANSF|TRANSF POUP|SAQUE|TARIFA|JUROS|ESTORNO|DOC-TRANSF|CHEQUE|DEBITO AUTOMATICO)/i;
- const NOISE_RE=/^(bradesco|Bradesco Celular|Data:|Nome:|Extrato de:|Folha:|SALDO ANTERIOR|Histórico|Docto\.|Crédito \(R\$\)|Débito \(R\$\)|Saldo \(R\$\))$/i;
+ const MONEY_RE=/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/;
 
  for(let p=1;p<=pdf.numPages;p++){
   const page=await pdf.getPage(p);
@@ -277,7 +288,7 @@ async function parsePdfStatement(file){
     y:it.transform[5],
     rx:it.transform[4]+(it.width||0)
    }))
-   .filter(it=>it.str&&it.str!=='|'&&!NOISE_RE.test(it.str));
+   .filter(it=>it.str&&it.str!=='|');
 
   const fullPageTxt=rawItems.map(c=>c.str).join(' ');
   if(!bank){
@@ -292,16 +303,19 @@ async function parsePdfStatement(file){
    }
   }
 
+  // Detecta posições X das colunas de cabeçalho nesta página (mesmo se "Crédito" e "(R$)" vierem separados)
+  let colCreditX=null,colDebitX=null,colSaldoX=null;
   rawItems.forEach(c=>{
    if(/^Cr[ée]dito/i.test(c.str))colCreditX=c.rx;
    if(/^D[ée]bito/i.test(c.str))colDebitX=c.rx;
    if(/^Saldo/i.test(c.str))colSaldoX=c.rx;
   });
 
+  // Captura o rodapé Total oficial ("Total | ... | Crédito | Débito | Saldo")
   const totalLabel=rawItems.find(c=>/^Total$/i.test(c.str));
   if(totalLabel){
    const totNums=rawItems
-    .filter(c=>Math.abs(c.y-totalLabel.y)<=6&&/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str))
+    .filter(c=>Math.abs(c.y-totalLabel.y)<=8&&MONEY_RE.test(c.str))
     .sort((a,b)=>a.x-b.x)
     .map(c=>parseMoneyBR(c.str));
    if(totNums.length>=3){
@@ -311,49 +325,49 @@ async function parsePdfStatement(file){
    }
   }
 
-  const headerItem=rawItems.find(c=>/Cr[ée]dito|D[ée]bito|Saldo/i.test(c.str));
-  const minHeaderY=headerItem?headerItem.y-4:99999;
-  const maxFooterY=totalLabel?totalLabel.y+4:-99999;
+  const headerAnchor=rawItems.find(c=>/^Saldo/i.test(c.str))||rawItems.find(c=>/^D[ée]bito/i.test(c.str))||rawItems.find(c=>/^Cr[ée]dito/i.test(c.str));
+  const minHeaderY=headerAnchor?headerAnchor.y-3:99999;
+  const maxFooterY=totalLabel?totalLabel.y+3:-99999;
 
   const bodyItems=rawItems.filter(c=>
    c.y<minHeaderY &&
    c.y>maxFooterY &&
-   !/^(Cr[ée]dito|D[ée]bito|Saldo|Total)/i.test(c.str) &&
-   !/^Folha:/i.test(c.str)
+   !/^Folha:/i.test(c.str) &&
+   !/^SALDO ANTERIOR/i.test(c.str)
   );
 
+  // Coleta datas na coluna esquerda
   const dates=bodyItems
-   .filter(c=>/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&c.x<120)
+   .filter(c=>/^\d{2}\/\d{2}\/\d{4}$/.test(c.str))
    .sort((a,b)=>b.y-a.y);
 
-  const descColMaxX=colCreditX?colCreditX-110:330;
-  const descItems=bodyItems
-   .filter(c=>c.x>=85&&c.x<descColMaxX&&!/^\d{2}\/\d{2}\/\d{4}$/.test(c.str)&&!/^\d{7}$/.test(c.str))
-   .sort((a,b)=>b.y-a.y||a.x-b.x);
-
-  const moneyMinX=colCreditX?colCreditX-85:330;
+  // Coleta valores monetários da tabela (exclui datas e documentos numéricos sem decimais)
   const moneyItems=bodyItems
-   .filter(c=>c.x>=moneyMinX&&/^-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/.test(c.str))
+   .filter(c=>MONEY_RE.test(c.str))
    .sort((a,b)=>b.y-a.y||a.x-b.x);
 
-  let txMoney=[];
-  if(colSaldoX){
-   txMoney=moneyItems.filter(c=>Math.abs(c.rx-colSaldoX)>22);
-  }else{
-   const byY=[];
-   moneyItems.forEach(m=>{
-    const grp=byY.find(g=>Math.abs(g.y-m.y)<=4);
-    if(grp)grp.list.push(m);
-    else byY.push({y:m.y,list:[m]});
-   });
-   byY.forEach(g=>{
-    g.list.sort((a,b)=>a.rx-b.rx);
-    if(g.list.length>=2)txMoney.push(...g.list.slice(0,-1));
-    else txMoney.push(...g.list);
-   });
-  }
-  txMoney.sort((a,b)=>b.y-a.y);
+  if(!moneyItems.length)continue;
 
+  // Infere fronteiras de coluna X a partir dos valores encontrados caso o cabeçalho não tenha X exato
+  const allRx=[...moneyItems.map(m=>m.rx)].sort((a,b)=>a-b);
+  const saldoRefRx=colSaldoX||allRx[allRx.length-1];
+
+  // Agrupa valores de transação (Crédito / Débito), excluindo a coluna Saldo (mais à direita)
+  const txMoney=moneyItems
+   .filter(c=>Math.abs(c.rx-saldoRefRx)>25)
+   .sort((a,b)=>b.y-a.y);
+
+  // Coleta descrições de histórico (textos que não são data, não são valor monetário e não são nº de documento)
+  const descItems=bodyItems
+   .filter(c=>
+    !/^\d{2}\/\d{2}\/\d{4}$/.test(c.str) &&
+    !MONEY_RE.test(c.str) &&
+    !/^\d{5,10}$/.test(c.str) &&
+    c.x<360
+   )
+   .sort((a,b)=>b.y-a.y||a.x-b.x);
+
+  // Agrupa linhas de descrição próximas em blocos por transação
   const descBlocks=[];
   descItems.forEach(it=>{
    const isNewStart=TX_START_RE.test(it.str);
@@ -371,6 +385,7 @@ async function parsePdfStatement(file){
    }
   });
 
+  // Associa cada valor monetário à sua data e histórico mais próximo na vertical
   txMoney.forEach((mc,idx)=>{
    const val=Math.abs(parseMoneyBR(mc.str));
    if(!val)return;
@@ -382,10 +397,10 @@ async function parsePdfStatement(file){
    let matchedBlock=null;
    if(descBlocks.length===txMoney.length){
     matchedBlock=descBlocks[idx];
-   }else{
+   }else if(descBlocks.length>0){
     let bestDist=99999;
     descBlocks.forEach(b=>{
-     const inRange=mc.y<=b.topY+6&&mc.y>=b.botY-6;
+     const inRange=mc.y<=b.topY+7&&mc.y>=b.botY-7;
      const dist=inRange?0:Math.min(Math.abs(b.topY-mc.y),Math.abs(b.botY-mc.y));
      if(dist<bestDist){bestDist=dist;matchedBlock=b;}
     });
@@ -393,9 +408,12 @@ async function parsePdfStatement(file){
 
    const desc=matchedBlock?matchedBlock.parts.join(' ').replace(/\s+/g,' ').trim():'Movimentação bancária';
 
+   // Determina se é Crédito ou Débito pela proximidade horizontal (X) às colunas do cabeçalho
    let isCredit=false;
-   if(colCreditX&&colDebitX){
-    isCredit=Math.abs(mc.rx-colCreditX)<Math.abs(mc.rx-colDebitX);
+   if(colCreditX!=null&&colDebitX!=null){
+    isCredit=Math.abs(mc.rx-colCreditX)<=Math.abs(mc.rx-colDebitX);
+   }else if(colCreditX!=null){
+    isCredit=Math.abs(mc.rx-colCreditX)<55;
    }else{
     isCredit=/RECEBIDO|DEP DINHEIRO|TED-TRANSF|DEVOLUCAO|RENTAB|TRANSF POUP|FORNECEDOR/i.test(desc);
    }
@@ -410,25 +428,17 @@ async function parsePdfStatement(file){
   });
  }
 
- // Regra oficial do rodapé Total: reconcilia créditos, débitos e saldo anterior inicial sem distorcer entradas/saídas
+ let summary=null;
  if(officialCredit!=null&&officialDebit!=null&&officialFinal!=null){
-  const curCred=items.filter(x=>x.v>0).reduce((a,b)=>a+b.v,0);
-  const curDeb=items.filter(x=>x.v<0).reduce((a,b)=>a+Math.abs(b.v),0);
-  const diffCred=+(officialCredit-curCred).toFixed(2);
-  const diffDeb=+(officialDebit-curDeb).toFixed(2);
-  if(Math.abs(diffCred)>=0.01){
-   items.push({d:items[0]?items[0].d:TODAY,desc:'Ajuste reconciliação créditos extrato',v:diffCred,cat:'Outros',ent:'PF'});
-  }
-  if(Math.abs(diffDeb)>=0.01){
-   items.push({d:items[0]?items[0].d:TODAY,desc:'Ajuste reconciliação débitos extrato',v:-diffDeb,cat:'Outros',ent:'PF'});
-  }
-  const opening=+(officialFinal-officialCredit+officialDebit).toFixed(2);
-  if(Math.abs(opening)>=0.01){
-   items.unshift({d:items[0]?items[0].d:TODAY,desc:'Saldo anterior inicial da conta',v:opening,cat:'Outros',ent:'PF',isOpening:true});
-  }
+  summary={
+   credit:+officialCredit.toFixed(2),
+   debit:+officialDebit.toFixed(2),
+   finalBalance:+officialFinal.toFixed(2),
+   openingBalance:+(officialFinal-officialCredit+officialDebit).toFixed(2)
+  };
  }
 
- return {pages:pdf.numPages,items,bank};
+ return {pages:pdf.numPages,items,bank,summary};
 }
 
 function parseOfxText(txt){
@@ -710,15 +720,15 @@ function auth(){
 
 function painel(){
  const t=live();
- const isOpeningRow=x=>x.isOpening||/^Saldo anterior inicial da conta$/i.test(String(x.desc||'').trim());
- const openingVal=t.filter(isOpeningRow).reduce((a,x)=>a+x.v,0);
- const flow=t.filter(x=>!isOpeningRow(x));
- const rec=flow.filter(x=>x.v>0),des=flow.filter(x=>x.v<0);
- const bruta=+rec.reduce((a,x)=>a+x.v,0).toFixed(2);
- const imp=+(flow.reduce((a,x)=>a+(x.tax||0),0)+des.filter(x=>x.cat==='Impostos').reduce((a,x)=>a-x.v,0)).toFixed(2);
- const liq=+(bruta-rec.reduce((a,x)=>a+(x.tax||0),0)).toFixed(2);
- const gasto=+(-des.reduce((a,x)=>a+x.v,0)).toFixed(2);
- const saldo=+(openingVal+bruta-gasto).toFixed(2);
+ const rec=t.filter(x=>x.v>0),des=t.filter(x=>x.v<0);
+ const calcBruta=+rec.reduce((a,x)=>a+x.v,0).toFixed(2);
+ const calcGasto=+(-des.reduce((a,x)=>a+x.v,0)).toFixed(2);
+ const imp=+(t.reduce((a,x)=>a+(x.tax||0),0)+des.filter(x=>x.cat==='Impostos').reduce((a,x)=>a-x.v,0)).toFixed(2);
+ const liq=+(calcBruta-rec.reduce((a,x)=>a+(x.tax||0),0)).toFixed(2);
+ const useOfficial=S.month==='all'&&S.ent==='all'&&S.statementSummary&&S.tx.some(x=>x.src==='extrato'&&!x.dup);
+ const bruta=useOfficial?S.statementSummary.credit:calcBruta;
+ const gasto=useOfficial?S.statementSummary.debit:calcGasto;
+ const saldo=useOfficial?S.statementSummary.finalBalance:+(calcBruta-calcGasto).toFixed(2);
  const by={};des.forEach(x=>by[x.cat]=(by[x.cat]||0)-x.v);
  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=rows[0]?rows[0][1]:1;
  const months=[...new Set(S.tx.map(x=>String(x.d||'').slice(0,7)).filter(Boolean))].sort().reverse();
@@ -729,7 +739,7 @@ function painel(){
  <button class="ic" onclick="set({view:'lanc'})"><span class="tg">Maior Gasto</span><span class="t">${rows[0]?`${E(rows[0][0])}: ${R(rows[0][1])}`:'Nenhum gasto neste filtro'}</span></button>
  <button class="ic" onclick="set({view:'up'})"><span class="tg">Conciliação</span><span class="t">${S.tx.filter(x=>x.dup).length} duplicata(s) anulada(s) automaticamente</span></button>
  <button class="ic" onclick="set({view:'radar'})"><span class="tg">Mercado</span><span class="t">Dólar, Selic e indicadores atualizados</span></button></div>
- <div class="top"><div><h1>Painel Consolidado</h1><span class="mut">${flow.length} lançamento(s) ativo(s)${openingVal?` · saldo anterior ${R(openingVal)}`:''}</span></div>
+ <div class="top"><div><h1>Painel Consolidado</h1><span class="mut">${t.length} lançamento(s) ativo(s)</span></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap">
  <select style="width:auto" onchange="set({month:this.value})"><option value="all">Todos os meses</option>${months.map(m=>`<option value="${m}" ${S.month===m?'selected':''}>${m}</option>`).join('')}</select>
  <select style="width:auto" onchange="set({ent:this.value==='all'||this.value==='PF'?this.value:+this.value})"><option value="all">Consolidado (PF + PJ)</option><option value="PF" ${S.ent==='PF'?'selected':''}>Pessoa física</option>${S.pjs.map(p=>`<option value="${p.id}" ${S.ent===p.id?'selected':''}>${E(p.nome)}</option>`).join('')}</select>
@@ -742,7 +752,7 @@ function painel(){
  <div class="card"><h2>Para onde o dinheiro está indo</h2>${rows.length?rows.map(([c,v])=>`<div style="display:flex;justify-content:space-between"><span>${E(c)}</span><b>${R(v)}</b></div><div class="bar"><i style="width:${v/mx*100}%"></i></div>`).join(''):'<p class="mut">Sem despesas neste filtro. Envie um extrato em PDF ou faça um lançamento.</p>'}</div>`}
 
 function lanc(){
- return `<div class="top"><h1>Lançamentos</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn warn sm" onclick="if(confirm('Limpar todos os lançamentos desta conta?')){S.tx=[];saveVault();render()}">Limpar lançamentos</button><button class="btn amber" onclick="openNL()">+ Novo lançamento</button></div></div>
+ return `<div class="top"><h1>Lançamentos</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn warn sm" onclick="if(confirm('Limpar todos os lançamentos desta conta?')){S.tx=[];S.statementSummary=null;saveVault();render()}">Limpar lançamentos</button><button class="btn amber" onclick="openNL()">+ Novo lançamento</button></div></div>
  <div class="card"><h2>Novo lançamento manual</h2><div class="row">
  <label>Tipo<select id="ty"><option value="d">Despesa</option><option value="r">Receita</option><option value="nf">Nota fiscal (PJ)</option></select></label>
  <label>Descrição<input id="ds" placeholder="Ex.: Mercado"></label>
