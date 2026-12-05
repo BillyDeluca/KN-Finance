@@ -1328,6 +1328,84 @@
             const scope = document.getElementById('bank-scope').value;
             const balance = parseFloat(document.getElementById('bank-balance').value) || 0;
             state.banks.push({ id: `b_${Date.now()}`, name, scope, balance });
+            e.target.reset();
+            document.getElementById('custom-bank-group').classList.add('hidden');
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Banco ${name} cadastrado!`, 'success');
+        };
+
+        window.addJob = async function(e) {
+            e.preventDefault();
+            const company = document.getElementById('job-company').value.trim();
+            const role = document.getElementById('job-role').value.trim();
+            const salary = parseFloat(document.getElementById('job-salary').value) || 0;
+            state.jobs.push({ id: `j_${Date.now()}`, company, role, salary });
+            e.target.reset();
+            await syncSupabaseVault();
+            renderAll();
+            showToast(`Emprego em ${company} cadastrado!`, 'success');
+        };
+
+        let cnpjLookupTimer = null;
+        window.handleCnpjLookup = function(rawVal) {
+            const digits = (rawVal || '').replace(/\D/g, '');
+            const statusEl = document.getElementById('cnpj-lookup-status');
+            if (!statusEl) return;
+
+            if (digits.length < 14) {
+                statusEl.textContent = digits.length > 0 ? `Digite os 14 dígitos (${digits.length}/14)...` : '';
+                return;
+            }
+
+            clearTimeout(cnpjLookupTimer);
+            cnpjLookupTimer = setTimeout(async () => {
+                statusEl.textContent = 'Consultando Receita Federal (BrasilAPI)...';
+                try {
+                    const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+                    if (!res.ok) throw new Error('CNPJ não encontrado');
+                    const data = await res.json();
+                    const companyName = data.nome_fantasia || data.razao_social || '';
+                    if (companyName) {
+                        document.getElementById('company-name').value = companyName;
+                    }
+                    const porte = (data.porte || '').toUpperCase();
+                    if (data.opcao_pelo_mei) {
+                        document.getElementById('company-regime').value = 'MEI';
+                        applyDefaultRegimeTax('MEI');
+                    } else if (data.opcao_pelo_simples || porte.includes('MICRO') || porte.includes('PEQUENO')) {
+                        document.getElementById('company-regime').value = 'Simples Nacional (Anexo III)';
+                        applyDefaultRegimeTax('Simples Nacional (Anexo III)');
+                    } else {
+                        document.getElementById('company-regime').value = 'Lucro Presumido (Serviços)';
+                        applyDefaultRegimeTax('Lucro Presumido (Serviços)');
+                    }
+                    statusEl.textContent = `✓ ${data.situacao_cadastral || 'ATIVA'} • ${data.cnae_fiscal_descricao || 'Dados preenchidos'}`;
+                } catch (err) {
+                    statusEl.textContent = 'Não foi possível consultar automaticamente. Preencha o nome manualmente.';
+                }
+            }, 350);
+        };
+
+        function parseBrazilianCurrency(raw) {
+            if (typeof raw === 'number') return raw;
+            if (!raw) return NaN;
+            let s = String(raw).replace(/R\$|\s/g, '').trim();
+            const isNeg = s.includes('-') || /\(.*\)/.test(s) || /D$/i.test(s);
+            s = s.replace(/[()+-]|[CD]$/gi, '');
+            if (s.includes(',') && s.includes('.')) {
+                if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+                    s = s.replace(/\./g, '').replace(',', '.');
+                } else {
+                    s = s.replace(/,/g, '');
+                }
+            } else if (s.includes(',')) {
+                s = s.replace(',', '.');
+            }
+            const val = parseFloat(s);
+            return isNaN(val) ? NaN : (isNeg ? -Math.abs(val) : val);
+        }
+
         function normalizeStatementDate(rawDate, fallbackYear = new Date().getFullYear()) {
             const s = (rawDate || '').trim();
             if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
