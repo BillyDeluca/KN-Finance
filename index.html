@@ -22,6 +22,14 @@
     <!-- Supabase Client SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+    <!-- PDF.js for Multi-Page PDF Statement Extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+    </script>
+
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -767,11 +775,18 @@
                                 <h3 class="font-bold text-base">Itens Extraídos para Revisão</h3>
                                 <span id="pending-import-count" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-500">0 itens</span>
                             </div>
+                            <div id="detected-bank-banner" class="hidden mb-3 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs flex items-center justify-between gap-2">
+                                <div>
+                                    <span class="text-[10px] uppercase font-bold text-sky-400 block">Conta Detectada no Extrato (Cadastro Automático)</span>
+                                    <strong id="detected-bank-label" class="text-slate-900 dark:text-white">Banco • Ag: 0000 • Cc: 00000-0</strong>
+                                </div>
+                                <span id="detected-months-badge" class="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-500 font-bold whitespace-nowrap">0 meses</span>
+                            </div>
                             <div id="pending-imports-list" class="space-y-2 max-h-72 overflow-y-auto pr-1">
                                 <p class="text-xs text-slate-500 py-8 text-center">Nenhum extrato enviado ainda. Faça upload ou tire uma foto ao lado.</p>
                             </div>
                         </div>
-                        <button id="confirm-imports-btn" onclick="commitPendingImports()" class="hidden mt-4 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm">Confirmar e Registrar Todos no Extrato</button>
+                        <button id="confirm-imports-btn" onclick="commitPendingImports()" class="hidden mt-4 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm">Confirmar e Registrar Todos os Meses</button>
                     </div>
                 </div>
             </section>
@@ -961,7 +976,8 @@
             companies: [],
             fixedExpenses: [],
             transactions: [],
-            pendingImports: []
+            pendingImports: [],
+            pendingBankInfo: null
         };
 
         let cashflowChartInstance = null;
@@ -1473,6 +1489,93 @@
             return items;
         }
 
+        function detectBankAgencyAccount(rawText, fallbackBank) {
+            const text = rawText || '';
+            const bankCatalog = [
+                { pattern: /bradesco/i, name: 'Bradesco (237)' },
+                { pattern: /banco\s+do\s+brasil|\bbb\b/i, name: 'Banco do Brasil (001)' },
+                { pattern: /caixa\s+econ[oô]mica|\bcef\b/i, name: 'Caixa Econômica Federal (104)' },
+                { pattern: /santander/i, name: 'Santander (033)' },
+                { pattern: /ita[uú]/i, name: 'Itaú Unibanco (341)' },
+                { pattern: /nu\s*pagamentos|nubank/i, name: 'Nubank (260)' },
+                { pattern: /c6\s*bank|\bbanco\s*c6\b/i, name: 'C6 Bank (336)' },
+                { pattern: /banco\s*inter|\binter\b/i, name: 'Banco Inter (077)' },
+                { pattern: /btg\s*pactual/i, name: 'BTG Pactual (208)' },
+                { pattern: /xp\s*investimentos/i, name: 'XP Investimentos (102)' },
+                { pattern: /sicredi/i, name: 'Sicredi (748)' },
+                { pattern: /sicoob/i, name: 'Sicoob (756)' },
+                { pattern: /safra/i, name: 'Banco Safra (422)' },
+                { pattern: /mercado\s*pago/i, name: 'Mercado Pago (323)' },
+                { pattern: /picpay/i, name: 'PicPay (380)' },
+                { pattern: /pagbank|pagseguro/i, name: 'PagBank (290)' },
+                { pattern: /cora\b/i, name: 'Cora SCD (403)' },
+                { pattern: /stone/i, name: 'Stone Pagamentos (197)' }
+            ];
+
+            let bankName = null;
+            for (const item of bankCatalog) {
+                if (item.pattern.test(text)) {
+                    bankName = item.name;
+                    break;
+                }
+            }
+
+            const agMatch = text.match(/(?:ag[eê]ncia|ag\.?)\s*[:\-]?\s*(\d{3,5}(?:-\d)?)/i)
+                || text.match(/<BRANCHID>([^<\r\n]+)/i);
+            const accMatch = text.match(/(?:conta(?:\s+corrente|\s+poupan[cç]a)?|c\/c|cc|conta)\s*[:\-]?\s*(\d{4,12}(?:-[\dxX])?)/i)
+                || text.match(/<ACCTID>([^<\r\n]+)/i);
+
+            const agency = agMatch ? agMatch[1].trim() : '';
+            const account = accMatch ? accMatch[1].trim() : '';
+
+            if (!bankName && !agency && !account) return null;
+
+            const resolvedBank = bankName || (fallbackBank && fallbackBank !== 'Conta Principal' ? fallbackBank : 'Banco Identificado');
+            const detailParts = [];
+            if (agency) detailParts.push(`Ag: ${agency}`);
+            if (account) detailParts.push(`Conta: ${account}`);
+            const label = detailParts.length ? `${resolvedBank} (${detailParts.join(' • ')})` : resolvedBank;
+
+            return {
+                bankName: resolvedBank,
+                agency,
+                account,
+                label
+            };
+        }
+
+        async function extractFullPdfText(file) {
+            const buffer = await file.arrayBuffer();
+            if (window.pdfjsLib) {
+                const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+                const allPagesLines = [];
+                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                    const page = await pdf.getPage(pageNum);
+                    const content = await page.getTextContent();
+                    const rowsByY = new Map();
+                    content.items.forEach(item => {
+                        const yKey = Math.round((item.transform?.[5] || 0) / 4) * 4;
+                        if (!rowsByY.has(yKey)) rowsByY.set(yKey, []);
+                        rowsByY.get(yKey).push({ x: item.transform?.[4] || 0, str: item.str });
+                    });
+                    const sortedY = Array.from(rowsByY.keys()).sort((a, b) => b - a);
+                    sortedY.forEach(y => {
+                        const lineStr = rowsByY.get(y)
+                            .sort((a, b) => a.x - b.x)
+                            .map(i => i.str)
+                            .join(' ')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                        if (lineStr) allPagesLines.push(lineStr);
+                    });
+                }
+                return allPagesLines.join('\n');
+            }
+            const rawLatin = new TextDecoder('latin1').decode(buffer);
+            const textChunks = (rawLatin.match(/\(([^()\\]{2,})\)/g) || []).map(c => c.slice(1, -1));
+            return textChunks.join(' ').replace(/\s+/g, ' ').replace(/(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})/g, '\n$1 ');
+        }
+
         window.processUploadedStatement = async function(e) {
             const file = e.target.files?.[0];
             if (!file) return;
@@ -1480,31 +1583,27 @@
             const bank = document.getElementById('import-bank').value;
             const lowerName = file.name.toLowerCase();
 
-            showToast(`Lendo arquivo "${file.name}"...`, 'info');
+            showToast(`Lendo todas as páginas e meses de "${file.name}"...`, 'info');
 
             try {
                 let parsedItems = [];
+                let rawDocumentText = '';
+                let detectedBankInfo = null;
 
                 // Read text-based formats (CSV, TXT, OFX) directly with 100% precision
                 if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt') || lowerName.endsWith('.ofx')) {
-                    const text = await file.text();
-                    parsedItems = extractTransactionsFromPlainText(text, scope, bank);
+                    rawDocumentText = await file.text();
+                    detectedBankInfo = detectBankAgencyAccount(rawDocumentText, bank);
+                    const targetEntity = detectedBankInfo ? detectedBankInfo.label : bank;
+                    parsedItems = extractTransactionsFromPlainText(rawDocumentText, scope, targetEntity);
                 } else if (lowerName.endsWith('.pdf')) {
-                    // Extract embedded text streams from PDF binary without fabricating data
-                    const buffer = await file.arrayBuffer();
-                    const rawLatin = new TextDecoder('latin1').decode(buffer);
-                    const textChunks = [];
-                    const parenMatches = rawLatin.match(/\(([^()\\]{2,})\)/g) || [];
-                    parenMatches.forEach(chunk => {
-                        textChunks.push(chunk.slice(1, -1));
-                    });
-                    const combinedText = textChunks.join(' ').replace(/\s+/g, ' ');
-                    // Reconstruct lines around dates
-                    const reconstructed = combinedText.replace(/(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})/g, '\n$1 ');
-                    parsedItems = extractTransactionsFromPlainText(reconstructed, scope, bank);
+                    rawDocumentText = await extractFullPdfText(file);
+                    detectedBankInfo = detectBankAgencyAccount(rawDocumentText, bank);
+                    const targetEntity = detectedBankInfo ? detectedBankInfo.label : bank;
+                    parsedItems = extractTransactionsFromPlainText(rawDocumentText, scope, targetEntity);
                 }
 
-                // If image or scanned PDF without selectable text, call Gemini Vision API if available
+                // If scanned PDF or image without selectable text, call Gemini Vision API if available
                 if (!parsedItems.length && (file.type.startsWith('image/') || lowerName.endsWith('.pdf'))) {
                     const apiKey = typeof __gemini_api_key !== 'undefined' ? __gemini_api_key : '';
                     if (apiKey) {
@@ -1520,7 +1619,7 @@
                             body: JSON.stringify({
                                 contents: [{
                                     parts: [
-                                        { text: 'Extraia TODOS os lançamentos reais deste extrato bancário em JSON puro (array de objetos com campos: date "YYYY-MM-DD", desc "string", amount number positivo, type "income" ou "expense"). Não invente dados e ignore linhas de saldo.' },
+                                        { text: 'Extraia os dados do cabeçalho bancário e TODOS os lançamentos reais de TODOS os meses deste extrato em JSON puro: {"bankName":"string","agency":"string","account":"string","transactions":[{"date":"YYYY-MM-DD","desc":"string","amount":123.45,"type":"income ou expense"}]}. Não invente dados e ignore linhas de saldo.' },
                                         { inline_data: { mime_type: file.type || 'application/pdf', data: base64Data } }
                                     ]
                                 }],
@@ -1529,33 +1628,48 @@
                         });
                         if (res.ok) {
                             const json = await res.json();
-                            const rawOut = json?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+                            const rawOut = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
                             const extracted = JSON.parse(rawOut);
-                            if (Array.isArray(extracted)) {
-                                parsedItems = extracted
-                                    .filter(x => x && x.amount && x.desc)
-                                    .map(x => ({
-                                        date: normalizeStatementDate(x.date) || new Date().toISOString().split('T')[0],
-                                        desc: String(x.desc).trim(),
-                                        amount: Math.abs(Number(x.amount)),
-                                        type: x.type === 'income' ? 'income' : 'expense',
-                                        scope,
-                                        entity: bank
-                                    }));
+                            const txArray = Array.isArray(extracted) ? extracted : (extracted.transactions || []);
+                            if (!Array.isArray(extracted) && (extracted.bankName || extracted.agency || extracted.account)) {
+                                const parts = [];
+                                if (extracted.agency) parts.push(`Ag: ${extracted.agency}`);
+                                if (extracted.account) parts.push(`Conta: ${extracted.account}`);
+                                const resolvedName = extracted.bankName || bank;
+                                detectedBankInfo = {
+                                    bankName: resolvedName,
+                                    agency: extracted.agency || '',
+                                    account: extracted.account || '',
+                                    label: parts.length ? `${resolvedName} (${parts.join(' • ')})` : resolvedName
+                                };
                             }
+                            const targetEntity = detectedBankInfo ? detectedBankInfo.label : bank;
+                            parsedItems = txArray
+                                .filter(x => x && x.amount && x.desc)
+                                .map(x => ({
+                                    date: normalizeStatementDate(x.date) || new Date().toISOString().split('T')[0],
+                                    desc: String(x.desc).trim(),
+                                    amount: Math.abs(Number(x.amount)),
+                                    type: x.type === 'income' ? 'income' : 'expense',
+                                    scope,
+                                    entity: targetEntity
+                                }));
                         }
                     }
                 }
 
                 if (!parsedItems.length) {
-                    showToast('Não foi possível ler lançamentos automáticos nesse arquivo. Exporte seu extrato em CSV, OFX ou PDF com texto selecionável.', 'error');
+                    showToast('Não foi possível ler lançamentos automáticos nesse arquivo. Verifique se o PDF possui texto selecionável ou exporte em CSV/OFX.', 'error');
                     e.target.value = '';
                     return;
                 }
 
+                state.pendingBankInfo = detectedBankInfo ? { ...detectedBankInfo, scope } : null;
                 state.pendingImports = parsedItems;
                 renderPendingImports();
-                showToast(`${parsedItems.length} lançamentos reais extraídos do extrato!`, 'success');
+
+                const uniqueMonths = new Set(parsedItems.map(i => (i.date || '').slice(0, 7)).filter(Boolean));
+                showToast(`${parsedItems.length} lançamentos em ${uniqueMonths.size} mês(es) extraídos!`, 'success');
             } catch (err) {
                 showToast('Erro ao ler o extrato. Verifique o formato do arquivo.', 'error');
             } finally {
@@ -1843,8 +1957,23 @@
             const list = document.getElementById('pending-imports-list');
             const badge = document.getElementById('pending-import-count');
             const btn = document.getElementById('confirm-imports-btn');
+            const bankBanner = document.getElementById('detected-bank-banner');
+            const bankLabel = document.getElementById('detected-bank-label');
+            const monthsBadge = document.getElementById('detected-months-badge');
+
             badge.textContent = `${state.pendingImports.length} itens`;
             btn.classList.toggle('hidden', state.pendingImports.length === 0);
+
+            const uniqueMonths = new Set(state.pendingImports.map(i => (i.date || '').slice(0, 7)).filter(Boolean));
+            if (state.pendingImports.length > 0 && (state.pendingBankInfo || uniqueMonths.size > 0)) {
+                bankBanner.classList.remove('hidden');
+                bankLabel.textContent = state.pendingBankInfo
+                    ? state.pendingBankInfo.label
+                    : (state.pendingImports[0]?.entity || 'Conta Selecionada');
+                monthsBadge.textContent = `${uniqueMonths.size} ${uniqueMonths.size === 1 ? 'mês' : 'meses'}`;
+            } else {
+                bankBanner.classList.add('hidden');
+            }
 
             if (!state.pendingImports.length) {
                 list.innerHTML = '<p class="text-xs text-slate-500 py-8 text-center">Nenhum extrato enviado ainda.</p>';
@@ -1864,7 +1993,28 @@
         }
 
         window.commitPendingImports = async function() {
+            let registeredBankMsg = '';
+            if (state.pendingBankInfo && state.pendingBankInfo.label) {
+                const alreadyExists = state.banks.some(b =>
+                    b.name.toLowerCase() === state.pendingBankInfo.label.toLowerCase() ||
+                    (state.pendingBankInfo.account && b.name.includes(state.pendingBankInfo.account))
+                );
+                if (!alreadyExists) {
+                    state.banks.push({
+                        id: `b_${Date.now()}`,
+                        name: state.pendingBankInfo.label,
+                        agency: state.pendingBankInfo.agency || '',
+                        account: state.pendingBankInfo.account || '',
+                        scope: state.pendingBankInfo.scope || 'PF',
+                        balance: 0
+                    });
+                    registeredBankMsg = ` Conta ${state.pendingBankInfo.label} cadastrada automaticamente!`;
+                }
+            }
+
+            const registeredMonths = new Set();
             state.pendingImports.forEach((item, idx) => {
+                if (item.date && item.date.length >= 7) registeredMonths.add(item.date.slice(0, 7));
                 const category = classifyTransactionCategory(item.desc, item.scope, item.type);
                 const taxRate = (item.scope === 'PJ' && item.type === 'income') ? (state.companies[0]?.taxRate || 6) : 0;
                 const taxAmount = item.amount * (taxRate / 100);
@@ -1883,10 +2033,11 @@
                 });
             });
             state.pendingImports = [];
+            state.pendingBankInfo = null;
             renderPendingImports();
             await syncSupabaseVault();
             renderAll();
-            showToast('Todos os meses do extrato foram registrados!', 'success');
+            showToast(`${registeredMonths.size} mês(es) registrados no extrato!${registeredBankMsg}`, 'success');
         };
 
         // Risk Allocation Simulator
